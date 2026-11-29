@@ -252,7 +252,11 @@ export default async function GamePage({
             : nextGame ? <Link href={`/games/${nextGame.id}`}>
               Play your next game →
               {nextGame.time_control_seconds !== null && (
-                <ClockPreview mine={nextGame.my_time_remaining_ms} opponent={nextGame.opponent_time_remaining_ms} />
+                <ClockPreview
+                  mine={nextGame.my_time_remaining_ms}
+                  opponent={nextGame.opponent_time_remaining_ms}
+                  myColor={nextGame.x_player_id === viewerId ? "White" : "Black"}
+                />
               )}
             </Link> : <Link href="/games">View my games</Link>}
         </div>
