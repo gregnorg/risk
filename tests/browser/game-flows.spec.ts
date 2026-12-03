@@ -17,6 +17,16 @@ test.beforeAll(() => {
 test.afterAll(async () => { await db?.end(); });
 test.afterEach(async () => { await Promise.all(contexts.splice(0).map(context => context.close())); });
 
+test("game pages and replay analysis require login", async ({ request }) => {
+  for (const path of ["/games", "/games/all", "/games/1", "/games/1/history"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe("/login");
+  }
+  const analysis = await request.get("/api/games/1/analysis?step=1");
+  expect(analysis.status()).toBe(401);
+});
+
 test("password forms remain disabled without JavaScript and use a POST fallback", async ({ browser }) => {
   const context = await browser.newContext({ baseURL: process.env.E2E_BASE_URL, javaScriptEnabled: false });
   contexts.push(context);

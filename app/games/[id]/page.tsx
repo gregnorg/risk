@@ -37,6 +37,8 @@ export default async function GamePage({
   searchParams: Promise<{ error?: string; moved?: string }>;
 }) {
   const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/login");
+  const viewerId = session.user.id;
   const { id: requestedId } = await params;
   const { error, moved } = await searchParams;
 
@@ -84,13 +86,11 @@ export default async function GamePage({
        JOIN game_players oplayer
          ON oplayer.game_id = g.id AND oplayer.mark = 'O'
       WHERE (g.id::text = $1 OR g.game_number::text = $1) AND (NOT g.idle_expired OR g.status = 'won')`,
-    [requestedId, session?.user.id ?? ""],
+    [requestedId, viewerId],
   ), pool.query<{ user_id: string }>("SELECT user_id FROM champion_state WHERE singleton = true")]);
   if (!gameResult.rowCount) notFound();
   const game = gameResult.rows[0];
-  if (game.tournament_id && !session) redirect("/login");
   const id = game.id;
-  const viewerId = session?.user.id ?? "";
   const isPlayer = viewerId === game.x_player_id || viewerId === game.o_player_id;
 
   const isTicTacToe = game.game_type === "tic_tac_toe";
@@ -360,7 +360,7 @@ export default async function GamePage({
         </>
       )}
       {hasFullHistory && <Link className="button secondary history-link" href={`/games/${game.game_number}/history`}>View Game History</Link>}
-      {session && <GameChat gameId={id} />}
+      <GameChat gameId={id} />
     </section>
   );
 }

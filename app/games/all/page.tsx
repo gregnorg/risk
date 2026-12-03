@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { ChampionCrown } from "@/components/champion-crown";
 import RefreshOnReturn from "@/components/refresh-on-return";
@@ -9,6 +12,8 @@ export const dynamic = "force-dynamic";
 export default async function AllGamesPage({ searchParams }: {
   searchParams: Promise<{ status?: string; q?: string; page?: string }>;
 }) {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/login");
   const params = await searchParams;
   const finished = params.status === "finished";
   const query = (params.q ?? "").trim().slice(0, 100);

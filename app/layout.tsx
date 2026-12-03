@@ -75,7 +75,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               </>
             ) : (
               <>
-                <Link href="/games/all">All Games</Link>
                 <Link href="/leaderboard">Leaderboard</Link>
                 <Link href="/login">Log in</Link>
                 <Link className="button small" href="/signup">Create account</Link>
