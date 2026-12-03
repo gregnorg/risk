@@ -5,7 +5,7 @@ import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { ChampionCrown } from "@/components/champion-crown";
 import RefreshOnReturn from "@/components/refresh-on-return";
-import type { GameStatus, GameType } from "@/lib/game-state";
+import { gameTypeName, type GameStatus, type GameType } from "@/lib/game-state";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +61,7 @@ export default async function AllGamesPage({ searchParams }: {
       return <article className="game-card" key={game.game_number}>
         <Link className="game-card-link" href={`/games/${game.game_number}`}>
           <div><h2><span className="player-white">{championId === game.white_id && <ChampionCrown />}{game.white_name}</span><span className="versus"> vs </span><span className="player-black">{championId === game.black_id && <ChampionCrown />}{game.black_name}</span></h2>
-          <p>Game #{game.game_number} · {game.game_type === "tic_tac_toe" ? "Tic-tac-toe" : "Push Fight"} · {game.time_control_seconds === null ? "Untimed" : `${game.time_control_seconds / 60} minutes per player`}</p></div>
+          <p>Game #{game.game_number} · {gameTypeName[game.game_type]} · {game.time_control_seconds === null ? "Untimed" : `${game.time_control_seconds / 60} minutes per player`}</p></div>
           <span className="status">{outcome}</span>
         </Link>
       </article>;

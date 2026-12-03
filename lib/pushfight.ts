@@ -344,7 +344,7 @@ export function applyMove(board: Board, payload: MovePayload, playerColor: "whit
   throw new Error("Invalid move payload.");
 }
 
-export function movesSinceLastPush(moves: { payload: MovePayload | null }[]) {
+export function movesSinceLastPush(moves: ReadonlyArray<{ payload: { type: string } | null }>) {
   let count = 0;
   for (let i = moves.length - 1; i >= 0; i -= 1) {
     const payload = moves[i].payload;

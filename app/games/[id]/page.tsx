@@ -1,3 +1,5 @@
+import { TerritoryGame } from "@/components/territory-board";
+import { territoryFrames } from "@/lib/territory";
 import { TournamentClocks } from "@/components/tournament-clocks";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -117,7 +119,7 @@ export default async function GamePage({
 
   let pushfightBoard = emptyBoard();
   const pushfightReplayBoards: ReturnType<typeof emptyBoard>[] = [];
-  if (!isTicTacToe) {
+  if (game.game_type === "pushfight") {
     for (let index = 0; index < moves.length; index += 1) {
       const move = moves[index];
       if (!move.payload) continue;
@@ -236,6 +238,14 @@ export default async function GamePage({
   }, moves) !== null;
 
   const moveAction = makeMove;
+  let territoryFrame;
+  if (game.game_type === "territory") {
+    try {
+      territoryFrame = territoryFrames(moves).at(-1);
+    } catch {
+      // An invalid record must not be playable.
+    }
+  }
 
   return (
     <section className="game-page">
@@ -283,7 +293,20 @@ export default async function GamePage({
         myColor={game.my_mark === "X" ? "white" : "black"}
         timed={game.time_control_seconds !== null}
       />}
-      {game.game_type === "tic_tac_toe" ? (
+      {game.game_type === "territory" ? (
+        <>
+          <h1>Borderlands</h1>
+          <p>Blue · {game.my_mark === "X" ? game.my_username : game.opponent_username}
+            {" / "}Orange · {game.my_mark === "O" ? game.my_username : game.opponent_username}</p>
+          <p className="game-summary">{summary}</p>
+          {error && <p className="error game-error" role="alert">{error}</p>}
+          {territoryFrame ? <>
+            {moves.length > 0 && <p>{territoryFrame.label}</p>}
+            <TerritoryGame key={`${id}:${moves.length}`} board={territoryFrame.board} gameId={id}
+              moveCount={moves.length} side={canMove ? game.my_mark : null} action={moveAction} />
+          </> : <p role="alert">The game history could not be loaded.</p>}
+        </>
+      ) : game.game_type === "tic_tac_toe" ? (
         <>
           <p className="game-summary">{summary}</p>
           {error && <p className="error game-error" role="alert">{error}</p>}
@@ -354,7 +377,7 @@ export default async function GamePage({
             </form>
             <p className="draw-offer-note">Play continues until the draw is accepted.</p>
           </div>}
-          {game.game_type === "tic_tac_toe" && <div className="game-end-actions">
+          {game.game_type !== "pushfight" && <div className="game-end-actions">
             <GameMenu gameId={id} resignAction={resignGame} drawAction={!game.draw_offer_id ? manageDrawOffer : undefined} />
           </div>}
         </>

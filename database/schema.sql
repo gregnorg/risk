@@ -6,7 +6,7 @@ CREATE TYPE player_mark AS ENUM ('X', 'O');
 ALTER TABLE "user"
   ADD COLUMN IF NOT EXISTS email_notifications BOOLEAN NOT NULL DEFAULT false;
 
-CREATE TYPE game_type AS ENUM ('tic_tac_toe', 'pushfight');
+CREATE TYPE game_type AS ENUM ('tic_tac_toe', 'pushfight', 'territory');
 
 CREATE TABLE games (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -149,6 +149,7 @@ ALTER TABLE pushfight_analysis_monitor_state
 
 -- Live tournaments
 CREATE TABLE tournaments (
+ game_type game_type NOT NULL DEFAULT 'pushfight',
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name TEXT NOT NULL,
  created_by TEXT REFERENCES "user"(id) ON DELETE SET NULL,
  minutes INTEGER NOT NULL CHECK (minutes > 0 AND minutes <= 35791394),
@@ -192,3 +193,24 @@ ALTER TABLE tournaments
 
 ALTER TABLE games
   ADD COLUMN rematch_of UUID UNIQUE REFERENCES games(id) ON DELETE SET NULL;
+
+-- Record migrations already represented by this baseline on a fresh database.
+CREATE TABLE IF NOT EXISTS turntable_migrations (
+  filename TEXT PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO turntable_migrations(filename) VALUES
+  ('005_add_push_subscriptions.sql'),
+  ('007_add_champion.sql'),
+  ('011_add_game_numbers.sql'),
+  ('012_add_draw_offers.sql'),
+  ('013_add_idle_game_tracking.sql'),
+  ('018_add_game_chat.sql'),
+  ('019_add_replay_analysis_cache.sql'),
+  ('020_add_replay_analysis_monitor.sql'),
+  ('021_stop_prolonged_solver_retries.sql'),
+  ('022_live_tournaments.sql'),
+  ('023_tournament_move_previews.sql'),
+  ('024_tournament_clock_delay.sql'),
+  ('029_game_rematches.sql')
+ON CONFLICT DO NOTHING;

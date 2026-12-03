@@ -44,7 +44,7 @@ export async function createGame(formData: FormData) {
       client,
       session.user.id,
       opponent.rows[0].id,
-      "pushfight",
+      "territory",
       undefined,
       timeControlSeconds as 300 | 600 | 1200 | null,
     );

@@ -14,3 +14,5 @@ dump.test
 *.tsbuildinfo
 .tools/
 output/
+
+!.env.compose.example

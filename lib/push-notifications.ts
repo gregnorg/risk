@@ -1,7 +1,7 @@
 import webpush from "web-push";
 import { pool } from "./db.ts";
 import { buildPushPayload } from "./push-payload.ts";
-import { currentPlayerId, summarizeTurns, type GameType, type GameMove } from "./game-state.ts";
+import { gameTypeName, currentPlayerId, summarizeTurns, type GameType, type GameMove } from "./game-state.ts";
 import { gamesWaitingForMove } from "./turn-count.ts";
 import { retryablePushStatus, pushRetryDelay } from "./push-delivery-policy.ts";
 import { isAllowedPushEndpoint } from "./push-subscription.ts";
@@ -28,7 +28,7 @@ export async function prepareTurnNotifications(gameId?: string) {
       const summary = summarizeTurns(moves.rows);
       const recipient = game ? currentPlayerId(game.game_type, game.x, game.o, summary) : null;
       // Piece repositioning is part of the same turn and must not send more alerts.
-      const boundary = game?.game_type === "tic_tac_toe" ? moves.rows.length
+      const boundary = game?.game_type !== "pushfight" ? moves.rows.length
         : moves.rows.filter(m => ["setup", "push", "turn"].includes(m.payload?.type ?? "")).at(-1)?.move_number ?? 0;
       const eventKey = `${boundary}/${recipient}`;
       await client.query(`UPDATE push_deliveries SET status='superseded'
@@ -37,7 +37,7 @@ export async function prepareTurnNotifications(gameId?: string) {
       if (game?.status === "active" && recipient) {
         const payload = buildPushPayload({
           title: `Your turn against ${recipient === game.x ? game.o_name : game.x_name}`,
-          body: `It is your turn in ${game.game_type === "pushfight" ? "Push Fight" : "Tic-tac-toe"}.`,
+          body: `It is your turn in ${gameTypeName[game.game_type]}.`,
           url: `/games/${game.game_number}`, tag: `turn-${job.game_id}`,
           badgeCount: await gamesWaitingForMove(recipient),
         }, process.env.PUBLIC_SITE_URL ?? "https://shoveactually.com");

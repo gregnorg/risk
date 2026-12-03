@@ -15,7 +15,8 @@ export default async function HistoryPage({ params }: { params: Promise<{ id: st
   const { game, frames } = history;
   return <section className="game-page">
     <h1>Game History</h1>
-    <p><span className="player-white">{game.white_name}</span> vs <span className="player-black">{game.black_name}</span></p>
+    {game.game_type === "territory" ? <p>Blue · {game.white_name} / Orange · {game.black_name}</p>
+      : <p><span className="player-white">{game.white_name}</span> vs <span className="player-black">{game.black_name}</span></p>}
     <GameHistory frames={frames} gameId={game.id} whiteId={game.x_player_id} blackId={game.o_player_id} />
   </section>;
 }

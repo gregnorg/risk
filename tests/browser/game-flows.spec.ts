@@ -57,7 +57,6 @@ function cell(page: Page, row: number, col: number) {
   return page.locator(`.pf-board > button:is([style*="grid-row:${row + 1};"],[style*="grid-row: ${row + 1};"]):is([style*="grid-column:${col + 1}"],[style*="grid-column: ${col + 1}"])`);
 }
 const whiteSetup = [[0, 2], [0, 3], [1, 0], [1, 1], [1, 2]];
-const blackSetup = [[0, 4], [0, 5], [0, 6], [1, 4], [1, 5]];
 async function selectSetup(page: Page, pieces: number[][]) {
   for (const [row, col] of pieces) await cell(page, row, col).click();
   await expect(page.getByRole("button", { name: "Submit setup", exact: true })).toBeEnabled();
@@ -103,34 +102,35 @@ test("mobile signup, rejected login, and username login work without hydration e
   expect(errors).toEqual([]);
 });
 
-test("players create a timed match, complete setup, see server time, and submit a complete turn", async ({ browser }) => {
+test("players create a timed Borderlands match and alternate orders", async ({ browser }) => {
   const a = await account(browser);
   const b = await account(browser);
   await a.page.goto("/games/new");
+  await a.page.getByRole("combobox", { name: "Time per player" }).selectOption("300");
   await a.page.getByRole("combobox", { name: /Opponent/ }).selectOption(b.name);
   await a.page.getByRole("button", { name: "Create game", exact: true }).click();
   await expect(a.page).toHaveURL(/\/games$/);
-  const game = (await db.query("SELECT id FROM games WHERE created_by=$1 ORDER BY created_at DESC LIMIT 1", [a.id])).rows[0].id as string;
-  const whiteId = (await db.query("SELECT user_id FROM game_players WHERE game_id=$1 AND mark='X'", [game])).rows[0].user_id;
-  const [white, black] = whiteId === a.id ? [a, b] : [b, a];
-  await white.page.goto(`/games/${game}`);
-  await selectSetup(white.page, whiteSetup);
-  await white.page.getByRole("button", { name: "Submit setup", exact: true }).click();
+  const { id: game, game_type: gameType } = (await db.query(
+    "SELECT id, game_type FROM games WHERE created_by=$1 ORDER BY created_at DESC LIMIT 1", [a.id],
+  )).rows[0];
+  expect(gameType).toBe("territory");
+  const blueId = (await db.query("SELECT user_id FROM game_players WHERE game_id=$1 AND mark='X'", [game])).rows[0].user_id;
+  const [blue, orange] = blueId === a.id ? [a, b] : [b, a];
+  await db.query("UPDATE game_players SET time_remaining_ms=290000 WHERE game_id=$1 AND user_id=$2", [game, blue.id]);
+  await blue.page.goto(`/games/${game}`);
+  await expect(blue.page.locator(".clock-white strong")).toHaveText(/4:4[0-9]|4:50/);
+  await blue.page.getByRole("button", { name: /Pine Pass, Blue, 3 units/ }).click();
+  await blue.page.getByRole("button", { name: "Reinforce Pine Pass" }).click();
   await expect.poll(() => moveCount(game)).toBe(1);
-  await black.page.goto(`/games/${game}`);
-  await selectSetup(black.page, blackSetup);
-  await black.page.getByRole("button", { name: "Submit setup", exact: true }).click();
+  await expect(blue.page.getByText("Blue reinforced Pine Pass.")).toBeVisible();
+  await orange.page.goto(`/games/${game}`);
+  await orange.page.getByRole("button", { name: /Iron Ridge, Orange, 3 units/ }).click();
+  await orange.page.getByRole("button", { name: /Pine Pass, Blue, 5 units/ }).click();
+  await orange.page.getByRole("button", { name: "Roll for battle" }).click();
   await expect.poll(() => moveCount(game)).toBe(2);
-  await db.query("UPDATE game_players SET time_remaining_ms=290000 WHERE game_id=$1 AND user_id=$2", [game, white.id]);
-  await white.page.reload();
-  await expect(white.page.locator(".clock-white strong")).toHaveText(/4:4[0-9]|4:50/);
-  await cell(white.page, 1, 0).click();
-  await cell(white.page, 2, 0).click();
-  await cell(white.page, 0, 3).click();
-  await cell(white.page, 0, 4).click();
-  await white.page.getByRole("button", { name: "Submit turn", exact: true }).click();
-  await expect.poll(() => moveCount(game)).toBe(3);
-  await expect.poll(async () => (await db.query("SELECT status FROM games WHERE id=$1", [game])).rows[0].status).toBe("won");
+  await expect(orange.page.getByText(/Orange attacked Pine Pass from Iron Ridge/)).toBeVisible();
+  const moves = (await db.query("SELECT payload FROM moves WHERE game_id=$1 ORDER BY move_number", [game])).rows;
+  expect(moves[1].payload.rolls).toHaveLength(2);
 });
 
 test("live previews resume after an interrupted event stream without submitting a move", async ({ browser }) => {

@@ -51,7 +51,7 @@ export async function saveTournamentPreview(client: PoolClient, gameId: string, 
      JOIN tournaments t ON t.id=g.tournament_id AND t.status='active'
      JOIN game_players x ON x.game_id=g.id AND x.mark='X'
      JOIN game_players o ON o.game_id=g.id AND o.mark='O'
-     WHERE g.id=$1 AND (x.user_id=$2 OR o.user_id=$2) FOR UPDATE OF g`, [gameId, userId])).rows[0];
+     WHERE g.id=$1 AND g.game_type='pushfight' AND (x.user_id=$2 OR o.user_id=$2) FOR UPDATE OF g`, [gameId, userId])).rows[0];
   if (!game || game.status !== "active" || (userId !== game.x && userId !== game.o)) throw new PreviewError("Preview is not available.");
   const moves = await loadGameMoves(client, gameId);
   const summary = summarizeTurns(moves);

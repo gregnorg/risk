@@ -21,7 +21,7 @@ export default async function TournamentsPage() {
     return (
         <section className="page">
             <h1>Live tournaments</h1>
-            <p>Single or double elimination · Clocks start after both players finish setup</p>
+            <p>Single or double elimination · Clocks start when Borderlands matches open</p>
             {!tournaments.rows.length && <p>No live tournaments right now.</p>}
             {tournaments.rows.map(tournament => (
                 <TournamentCard key={tournament.id} tournament={tournament}

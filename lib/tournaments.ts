@@ -3,7 +3,7 @@ import { pool } from "./db.ts";
 import { loadGameMoves } from "./game-moves.ts";
 import { withTransaction } from "./transaction.ts";
 import { createGameRecord } from "./game-repository.ts";
-import { currentPlayerId, summarizeTurns, isSetupPhase } from "./game-state.ts";
+import { currentPlayerId, summarizeTurns, isSetupPhase, type GameType } from "./game-state.ts";
 import { tournamentRemaining, type BracketSource } from "./tournament-bracket.ts";
 // All tournament writers lock the tournament before its games, including moves.
 export async function lockTournamentGame(client: PoolClient, gameId: string) {
@@ -23,6 +23,7 @@ export async function settleTournament(client: PoolClient, id: string) {
         status: string;
         created_by: string;
         format: string;
+        game_type: GameType;
     }>("SELECT * FROM tournaments WHERE id = $1 FOR UPDATE", [id])).rows[0];
     if (!tournament || tournament.status !== "active")
         return;
@@ -76,7 +77,7 @@ export async function settleTournament(client: PoolClient, id: string) {
             continue;
         }
         if (!game_id) {
-            game_id = await createTournamentGame(client, id, player1, player2, tournament.minutes);
+            game_id = await createTournamentGame(client, id, player1, player2, tournament.minutes, tournament.game_type);
             await client.query("UPDATE tournament_matches SET game_id=$4 WHERE tournament_id=$1 AND round=$2 AND slot=$3", [id, match.round, match.slot, game_id]);
         }
         await settleTournamentClock(client, game_id);
@@ -85,7 +86,7 @@ export async function settleTournament(client: PoolClient, id: string) {
             winner_id: string | null;
         }>("SELECT status, winner_id FROM games WHERE id=$1", [game_id])).rows[0];
         if (game.status === "draw") {
-            const rematch = await createTournamentGame(client, id, player1, player2, tournament.minutes);
+            const rematch = await createTournamentGame(client, id, player1, player2, tournament.minutes, tournament.game_type);
             await client.query("UPDATE tournament_matches SET game_id=$4 WHERE tournament_id=$1 AND round=$2 AND slot=$3", [id, match.round, match.slot, rematch]);
         }
         else if (game.status === "won") {
@@ -97,17 +98,18 @@ export async function settleTournament(client: PoolClient, id: string) {
     WHERE tournaments.id=$1 AND m.tournament_id=tournaments.id AND m.resolved
     AND m.round=(SELECT max(round) FROM tournament_matches WHERE tournament_id=$1)`, [id]);
 }
-async function createTournamentGame(client: PoolClient, id: string, p1: string, p2: string, minutes: number) {
-    const gameId = await createGameRecord(client, p1, p2, "pushfight", undefined, minutes * 60, id);
+async function createTournamentGame(client: PoolClient, id: string, p1: string, p2: string, minutes: number, gameType: GameType) {
+    const gameId = await createGameRecord(client, p1, p2, gameType, undefined, minutes * 60, id);
     return gameId;
 }
 export async function settleTournamentClock(client: PoolClient, gameId: string, finishTurn = false) {
     const game = (await client.query<{
         status: string;
+        game_type: GameType;
         clock_started_at: Date | null;
         delay_seconds: number;
         tournament_id: string | null;
-    }>("SELECT g.status, g.clock_started_at, g.tournament_id, t.delay_seconds FROM games g LEFT JOIN tournaments t ON t.id=g.tournament_id WHERE g.id=$1 FOR UPDATE OF g", [gameId])).rows[0];
+    }>("SELECT g.status, g.game_type, g.clock_started_at, g.tournament_id, t.delay_seconds FROM games g LEFT JOIN tournaments t ON t.id=g.tournament_id WHERE g.id=$1 FOR UPDATE OF g", [gameId])).rows[0];
     if (!game?.tournament_id || game.status !== "active")
         return;
     const players = (await client.query<{
@@ -118,9 +120,9 @@ export async function settleTournamentClock(client: PoolClient, gameId: string, 
     const x = players.find(p => p.mark === "X")!, o = players.find(p => p.mark === "O")!;
     const moves = await loadGameMoves(client, gameId);
     const summary = summarizeTurns(moves);
-    if (isSetupPhase("pushfight", summary))
+    if (isSetupPhase(game.game_type, summary))
         return;
-    const active = currentPlayerId("pushfight", x.user_id, o.user_id, summary);
+    const active = currentPlayerId(game.game_type, x.user_id, o.user_id, summary);
     const player = players.find(p => p.user_id === active)!;
     const remaining = tournamentRemaining(Number(player.time_remaining_ms), game.clock_started_at, Date.now(), game.delay_seconds);
     if (remaining === 0 || finishTurn) {

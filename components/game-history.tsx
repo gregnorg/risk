@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { HistoryFrame } from "@/lib/game-history";
 import ReplayEvaluation from "@/components/replay-evaluation";
 import { solverPosition } from "@/lib/pushfight-analysis";
+import { TerritoryMap } from "@/components/territory-board";
 import PushfightBoard from "@/components/pushfight-board";
 
 export default function GameHistory({ frames, gameId, whiteId, blackId }: {
@@ -59,7 +60,7 @@ export default function GameHistory({ frames, gameId, whiteId, blackId }: {
     </div>
     {frame.type === "tic_tac_toe" ? <div className="game-board" aria-label="Historical tic-tac-toe board">
       {frame.board.map((cell, index) => <button type="button" disabled className="game-square" key={index} aria-label={`Square ${index + 1}: ${cell ?? "empty"}`}>{cell}</button>)}
-    </div> : <PushfightBoard board={frame.board} gameId={gameId} spectator myId="spectator"
+    </div> : frame.type === "territory" ? <TerritoryMap board={frame.board} /> : <PushfightBoard board={frame.board} gameId={gameId} spectator myId="spectator"
       currentPlayerId="" whitePlayerId={whiteId} blackPlayerId={blackId} canMove={false}
       movesThisTurn={0} action={async () => {}} isSetupPhase={false} setupTeam="white"
       setupTurnPlayerId="" statusMessage="" gameOutcome={null} replayEnabled={false} />}

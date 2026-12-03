@@ -15,7 +15,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Shove Actually",
-  description: "It’s okay to be pushy.",
+  description: "Play Borderlands, a two-player game of territory conquest.",
   applicationName: "Shove Actually",
   manifest: "/manifest.webmanifest",
   appleWebApp: {

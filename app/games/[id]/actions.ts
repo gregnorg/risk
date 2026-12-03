@@ -4,6 +4,8 @@ import { lockTournamentGame, settleTournament, settleTournamentClock } from "@/l
 import { after } from "next/server";
 import { sendCrownAnnouncements } from "@/lib/crown-email";
 
+import { randomInt } from "node:crypto";
+import { applyTerritoryMove, territoryFrames, territoryWinner, type TerritoryMove } from "@/lib/territory";
 import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -105,6 +107,79 @@ export async function makeMove(formData: FormData) {
     const player = players.rows.find((row) => row.user_id === session.user.id)!;
 
     const moves = await loadGameMoves(client, gameId);
+
+    if (game.game_type === "territory") {
+      const playerX = players.rows.find((row) => row.mark === "X")?.user_id;
+      const playerO = players.rows.find((row) => row.mark === "O")?.user_id;
+      const opponentId = players.rows.find((row) => row.user_id !== session.user.id)?.user_id;
+      if (!playerX || !playerO || !player || !opponentId) message ||= "Game players are missing.";
+      else if (currentPlayerId(game.game_type, playerX, playerO, summarizeTurns(moves)) !== player.user_id) {
+        message ||= "It is not your turn.";
+      }
+      if (formData.get("move_count") !== String(moves.length)) message ||= "The board changed. Review it before placing another order.";
+
+      const to = Number(formData.get("to") ?? NaN);
+      const from = Number(formData.get("from") ?? NaN);
+      const units = Number(formData.get("units") ?? NaN);
+      const kind = formData.get("order");
+      let payload: TerritoryMove | undefined;
+      if (kind === "reinforce") payload = { type: "territory", order: { kind, to } };
+      if (kind === "attack") {
+        payload = { type: "territory", order: { kind, from, to, units }, rolls: [randomInt(1, 7), randomInt(1, 7)] };
+      }
+      let won = false;
+      if (!message && payload) {
+        let board;
+        try {
+          board = territoryFrames(moves).at(-1)!.board;
+        } catch {
+          message = "The game history could not be loaded.";
+        }
+        if (board) {
+          try {
+            won = territoryWinner(applyTerritoryMove(board, player.mark, payload)) === player.mark;
+          } catch (error) {
+            message = error instanceof Error ? error.message : "Invalid order.";
+          }
+        }
+      } else {
+        message ||= "Choose a valid order.";
+      }
+
+      if (message || !payload || !opponentId) {
+        await client.query("ROLLBACK");
+      } else {
+        if (tournamentId) await settleTournamentClock(client, gameId, true);
+        const status = await client.query<{ status: string }>("SELECT status FROM games WHERE id = $1", [gameId]);
+        if (status.rows[0].status !== "active") {
+          message = "Your clock has expired.";
+        } else {
+          await client.query(
+            "INSERT INTO moves (game_id, player_id, payload, move_number) VALUES ($1, $2, $3, $4)",
+            [gameId, player.user_id, payload, moves.length + 1],
+          );
+          if (won) {
+            await client.query(
+              "UPDATE games SET status = 'won', winner_id = $2, draw_offered_by_id = NULL, draw_offer_id = NULL, updated_at = now() WHERE id = $1",
+              [gameId, player.user_id],
+            );
+            if (!tournamentId) await transferChampionship(client, player.user_id, opponentId);
+          } else {
+            await client.query("UPDATE games SET updated_at = now() WHERE id = $1", [gameId]);
+          }
+          if (!tournamentId) await resetGameClockDelay(client, gameId);
+        }
+        if (tournamentId) await settleTournament(client, tournamentId);
+        await client.query("COMMIT");
+        if (won && !message && !tournamentId) after(sendCrownAnnouncements);
+        if (!won && !message && !tournamentId) after(() => sendTurnNotification(gameId, opponentId));
+      }
+
+      revalidatePath("/games", "layout");
+      revalidatePath("/leaderboard");
+      revalidatePath("/");
+      redirect(message ? `/games/${gameId}?error=${encodeURIComponent(message)}` : `/games/${gameId}?moved=1`);
+    }
 
     // Handle Tic-tac-toe as before
     if (game.game_type === "tic_tac_toe") {

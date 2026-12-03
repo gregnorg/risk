@@ -1,13 +1,21 @@
 import type { MovePayload } from "./pushfight.ts";
 
-export type GameType = "tic_tac_toe" | "pushfight";
+import type { TerritoryMove } from "./territory.ts";
+
+export type GameType = "tic_tac_toe" | "pushfight" | "territory";
+export const gameTypeName: Record<GameType, string> = {
+  tic_tac_toe: "Tic-tac-toe",
+  pushfight: "Push Fight",
+  territory: "Borderlands",
+};
+
 export type GameStatus = "waiting" | "active" | "won" | "draw" | "cancelled";
 export type PlayerMark = "X" | "O";
 
 export type GameMove = {
   player_id: string;
   position: number | null;
-  payload: MovePayload | null;
+  payload: MovePayload | TerritoryMove | null;
   mark: PlayerMark | null;
 };
 
@@ -37,7 +45,7 @@ export function currentPlayerId(
   oPlayerId: string,
   summary: TurnSummary,
 ): string {
-  if (gameType === "tic_tac_toe") {
+  if (gameType !== "pushfight") {
     return summary.moveCount % 2 === 0 ? xPlayerId : oPlayerId;
   }
   if (summary.setupMoveCount < 2) {

@@ -23,7 +23,7 @@ export async function createTournament(data: FormData) {
             throw new Error("A selected member no longer exists.");
         const t = await client.query<{
             id: string;
-        }>("INSERT INTO tournaments(name,minutes,created_by,delay_seconds,format) VALUES($1,$2,$3,$4,$5) RETURNING id", [name, minutes, admin.id, delaySeconds, format]);
+        }>("INSERT INTO tournaments(name,minutes,created_by,delay_seconds,format,game_type) VALUES($1,$2,$3,$4,$5,'territory') RETURNING id", [name, minutes, admin.id, delaySeconds, format]);
         const id = t.rows[0].id;
         if (format === "double") {
             for (const match of doubleEliminationBracket(pairs))

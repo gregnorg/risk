@@ -3,7 +3,7 @@ import { APIError } from "better-auth/api";
 import { admin, username } from "better-auth/plugins";
 import { hostname, networkInterfaces } from "node:os";
 import { Resend } from "resend";
-import { pool } from "@/lib/db";
+import { pool } from "./db.ts";
 
 const port = process.env.PORT ?? "3000";
 const productionHosts = ["shoveactually.com", "www.shoveactually.com"];
@@ -23,7 +23,7 @@ for (const addresses of Object.values(networkInterfaces())) {
 }
 
 export const auth = betterAuth({
-  baseURL: {
+  baseURL: process.env.BETTER_AUTH_URL || {
     allowedHosts: [...productionHosts, ...localHosts],
     protocol: process.env.NODE_ENV === "production" ? "https" : "http",
   },

@@ -6,7 +6,7 @@ import { pool } from "@/lib/db";
 import { gameStatusLabel } from "@/lib/game";
 import { MY_GAME_FINISHED_SQL } from "@/lib/game-repository";
 import { markGameAsFinished } from "./actions";
-import { currentPlayerId, type GameStatus, type GameType, type PlayerMark } from "@/lib/game-state";
+import { gameTypeName, currentPlayerId, type GameStatus, type GameType, type PlayerMark } from "@/lib/game-state";
 import RefreshOnReturn from "@/components/refresh-on-return";
 import { ClockPreview } from "@/components/clock-preview";
 import { ChampionCrown } from "@/components/champion-crown";
@@ -119,7 +119,7 @@ export default async function GamesPage({ searchParams }: {
                       {championId === game.opponent_id && <ChampionCrown />}{game.opponent_username}
                     </span>
                   </h2>
-                  <p>Game #{game.game_number} · {game.game_type === "tic_tac_toe" ? `Tic-tac-toe · ${timeControl}` : timeControl}</p>
+                  <p>Game #{game.game_number} · {gameTypeName[game.game_type]} · {timeControl}</p>
                   {game.status === "active" && game.time_control_seconds !== null && (
                     <ClockPreview mine={game.my_time_remaining_ms} opponent={game.opponent_time_remaining_ms} />
                   )}

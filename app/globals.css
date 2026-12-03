@@ -317,3 +317,47 @@ input:focus, select:focus { outline:2px solid var(--accent); outline-offset:1px;
 .tournament-card { margin: 2rem 0; padding: 1rem; border: 1px solid #ccc; border-radius: 12px; }
 .tournament-bracket { display: grid; grid-template-columns: repeat(auto-fit,minmax(230px,1fr)); gap: 1rem; }
 .tournament-bracket .admin-card { margin-bottom: .75rem; }
+
+.territory-map {
+  position: relative;
+  width: min(100%, 52rem);
+  aspect-ratio: 100 / 58;
+  margin: 1rem auto;
+  border: 1px solid #526969;
+  border-radius: 0.9rem;
+  background-color: #172e34;
+  background-image: repeating-radial-gradient(ellipse at 30% 65%, transparent 0 19px, #c2e3dc13 20px 21px, transparent 22px 31px);
+}
+.territory-route {
+  position: absolute;
+  height: 2px;
+  background: #a1b8b0;
+  transform-origin: left center;
+}
+.territory-site {
+  display: grid;
+  gap: 0.2rem;
+  place-content: center;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 21%;
+  min-height: 3rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid #f0f0f099;
+  color: #fff;
+  text-align: center;
+  font-size: clamp(0.75rem, 2vw, 1rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.territory-site.territory-X { background: #1e547e; }
+.territory-site.territory-O { background: #974216; }
+.territory-site.territory-target { border: 2px dashed #fff; }
+.territory-site[aria-pressed="true"] { outline: 3px solid #ffe791; outline-offset: 2px; }
+.territory-site:focus-visible { outline: 3px solid white; outline-offset: 2px; }
+.territory-side { display: block; font-size: 0.82em; margin-top: 0.15rem; }
+.territory-orders, .territory-rules { width: min(100%, 52rem); margin: 1rem auto; }
+.territory-orders label { max-width: 10rem; }
+.territory-rules summary { cursor: pointer; }
+.territory-home > .button { margin: 1rem 0 0.25rem; }

@@ -1,3 +1,4 @@
+import { territoryFrames, territoryWinner, type TerritoryBoard } from "./territory.ts";
 import type { Team } from "./pushfight-analysis.ts";
 import { EMPTY_BOARD, play, winner, isDraw, type Board as TicBoard } from "./game.ts";
 import { applyMove, emptyBoard, normalizeMovePayload, type Board as PushBoard } from "./pushfight.ts";
@@ -9,12 +10,25 @@ export type HistoryGame = {
   x_player_id: string; o_player_id: string; externalEnding: boolean;
 };
 export type HistoryFrame = { label: string } & (
-  { type: "tic_tac_toe"; board: TicBoard } | { type: "pushfight"; board: PushBoard; actions?: { board: PushBoard; label: string }[]; turnEnd?: { nextPlayer: Team; winner: Team | null } }
+  { type: "territory"; board: TerritoryBoard } | { type: "tic_tac_toe"; board: TicBoard } | { type: "pushfight"; board: PushBoard; actions?: { board: PushBoard; label: string }[]; turnEnd?: { nextPlayer: Team; winner: Team | null } }
 );
 
 // Fail closed: never skip missing or invalid moves as the live board renderer does.
 export function completeGameHistory(game: HistoryGame, moves: HistoryMove[]): HistoryFrame[] | null {
   if (!moves.length || !["won", "draw", "cancelled"].includes(game.status)) return null;
+  if (game.game_type === "territory") {
+    try {
+      if (moves.some((move) => move.player_id !== (move.mark === "X" ? game.x_player_id : game.o_player_id))) return null;
+      const frames = territoryFrames(moves);
+      const win = territoryWinner(frames.at(-1)!.board);
+      const winnerId = win === "X" ? game.x_player_id : win === "O" ? game.o_player_id : null;
+      if (winnerId && (game.status !== "won" || game.winner_id !== winnerId)) return null;
+      if (game.status === "won" && (!game.winner_id || (!winnerId && !game.externalEnding))) return null;
+      return frames.map((frame) => ({ type: "territory", ...frame }));
+    } catch {
+      return null;
+    }
+  }
   let ticBoard = [...EMPTY_BOARD] as TicBoard;
   let pushBoard = emptyBoard();
   const frames: HistoryFrame[] = [game.game_type === "tic_tac_toe"

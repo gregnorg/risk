@@ -1,23 +1,36 @@
 # Shove Actually
 
-A deliberately simple asynchronous Push Fight site built with Next.js and
-PostgreSQL. Registered players can challenge one another to untimed games or
-games with 5, 10, or 20 minutes per player (5 minutes by default). The site
-includes game chat, spectating, move replays, rankings, and a championship crown.
+New matches play **Borderlands**, an original two-player territory conquest game.
+Capture the opposing stronghold by reinforcing your frontier and attacking along
+the routes on the map. Existing games and tournaments remain playable.
+
+## Run with Docker Compose
+
+1. Copy `.env.compose.example` to `.env`. Set `POSTGRES_PASSWORD` and
+   `BETTER_AUTH_SECRET` to independent values generated with `openssl rand -hex 32`.
+2. Run `docker compose up --build -d --wait`.
+3. Open [http://localhost:3000](http://localhost:3000), create two accounts, and
+   use **New game** to challenge the other account.
+
+Compose starts PostgreSQL and runs a one-shot service to initialize Better Auth,
+install the application schema on an empty database, and apply pending migrations.
+The web app starts after migrations succeed and uses a named volume for database
+storage. `docker compose down` stops the stack and preserves the data. Use
+`docker compose logs app migrate db` to diagnose startup errors.
+
+The app binds to loopback by default. For a reverse proxy, set `PUBLIC_SITE_URL`
+to the public HTTPS origin. To change the local port, update both `SITE_PORT`
+and the URL. Resend and VAPID settings are optional.
+
 
 ## Timed games
 
-For players in active timed games, the game page does not refresh automatically,
-including when returning to the tab or window. Use the browser's refresh when
-ready to see the opponent's move; there is no extra refresh button on the page.
-Clocks use server timestamps, with a 10-second delay at the start of each turn,
-and pause during Push Fight setup. Once started, a clock continues while a tab
-is hidden or closed; refreshing does not reset it. The server settles expired
-clocks independently of browser requests. Existing games without a server
-timestamp begin on their next interaction.
-
-Untimed games and spectators retain automatic game-page updates. Chat and
-app-icon badge updates continue independently in timed games.
+Direct challenges default to untimed play. Players can also choose 5, 10, or 20
+minutes per side. In direct challenges, time is spent while the player on turn
+has the game open in a focused, visible browser tab. Timed direct matches update
+when you reload the game page. Tournament clocks run on the server from the
+start of each Borderlands match. Legacy Push Fight matches start their clock
+after both players finish setup.
 
 ## Blank Linux Mint installation
 

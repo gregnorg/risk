@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Shove Actually",
     short_name: "Shove",
-    description: "It’s okay to be pushy.",
+    description: "Play Borderlands, a two-player game of territory conquest.",
     start_url: "/",
     display: "standalone",
     background_color: "#f7f7f4",
