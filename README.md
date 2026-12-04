@@ -12,7 +12,7 @@ Compose provisions PostgreSQL and runs a one-shot initialization service before 
 
 Set `PUBLIC_SITE_URL` to the site's public HTTPS origin behind a reverse proxy. The inbound port defaults to loopback. Configure `RESEND_API_KEY` and `RESEND_FROM_EMAIL` with a verified sender to deliver turn reminders and password resets. Timers continue to run when no one has the site open.
 
-For an existing systemd-managed installation, install the Compose unit in `deploy/wartable.service` with `@@WEBSITE_DIR@@` set to the checkout path and `@@WEBSITE_USER@@` set to the Docker-enabled deployment user, then reload systemd. Build the Compose image before restarting the service. Existing reverse proxy and tunnel configurations can continue to point at the configured local port. Any previously installed timers for the legacy game workers should be retired during the cutover.
+To deploy an update, run `docker compose up --build --detach --wait` from the production checkout. Compose builds the image, recreates services as needed, and waits for the health checks. The database volume persists across updates. The reverse proxy or tunnel points to the configured local port.
 
 ## Rules
 
