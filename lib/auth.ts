@@ -6,7 +6,6 @@ import { Resend } from "resend";
 import { pool } from "./db.ts";
 
 const port = process.env.PORT ?? "3000";
-const productionHosts = ["shoveactually.com", "www.shoveactually.com"];
 const localHosts = new Set([
   `localhost:${port}`,
   `127.0.0.1:${port}`,
@@ -23,8 +22,8 @@ for (const addresses of Object.values(networkInterfaces())) {
 }
 
 export const auth = betterAuth({
-  baseURL: process.env.BETTER_AUTH_URL || {
-    allowedHosts: [...productionHosts, ...localHosts],
+  baseURL: process.env.BETTER_AUTH_URL || process.env.PUBLIC_SITE_URL || {
+    allowedHosts: [...localHosts],
     protocol: process.env.NODE_ENV === "production" ? "https" : "http",
   },
   database: pool,
