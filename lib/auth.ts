@@ -37,7 +37,7 @@ export const auth = betterAuth({
           );
           if (result.rows[0].count >= 50) {
             throw new APIError("BAD_REQUEST", {
-              message: "Shove Actually has reached its 50-player limit.",
+              message: "Atlas Conquest has reached its 50-player limit.",
             });
           }
         },
@@ -58,9 +58,9 @@ export const auth = betterAuth({
       const response = await new Resend(apiKey).emails.send({
         from,
         to: user.email,
-        subject: "Reset your Shove Actually password",
+        subject: "Reset your Atlas Conquest password",
         text: `Reset your password using this link:\n\n${url}\n\nThis link expires in one hour. If you did not request it, you can ignore this email.`,
-        html: `<p>Reset your Shove Actually password using the link below.</p><p><a href="${url}">Reset password</a></p><p>This link expires in one hour. If you did not request it, you can ignore this email.</p>`,
+        html: `<p>Reset your Atlas Conquest password using the link below.</p><p><a href="${url}">Reset password</a></p><p>This link expires in one hour. If you did not request it, you can ignore this email.</p>`,
       });
       if (response.error) throw new Error(response.error.message);
     },

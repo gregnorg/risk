@@ -1,0 +1,281 @@
+import { friendlyPath, regions, territories } from "./world.ts";
+
+const hour = 3_600_000;
+const WAIT = 48 * hour;
+const PLAY = hour;
+
+export type Player = { id: string; name: string; cards: number[]; misses: number; out: boolean };
+type Holding = { owner: number | null; armies: number };
+type Occupation = { from: number; to: number; minimum: number };
+export type Game = {
+  players: Player[];
+  board: Holding[];
+  turn: number;
+  roundTurn: number;
+  phase: "waiting" | "deploy" | "attack" | "fortify" | "finished";
+  deadline: number;
+  troops: number;
+  captured: boolean;
+  occupation: Occupation | null;
+  deck: number[];
+  discard: number[];
+  trades: number;
+  winner: number | null;
+  log: string[];
+};
+
+export type Move =
+  | { type: "start" | "done-deploying" | "done-attacking" | "end" }
+  | { type: "deploy"; to: number; count: number }
+  | { type: "attack"; from: number; to: number; dice: number; auto: boolean }
+  | { type: "occupy"; count: number }
+  | { type: "fortify"; from: number; to: number; count: number }
+  | { type: "trade"; cards: number[]; bonus: number };
+
+function requireMove(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new MoveError(message);
+}
+
+export class MoveError extends Error {}
+
+function randomBelow(limit: number) {
+  const sample = new Uint32Array(1);
+  const ceiling = 2 ** 32 - (2 ** 32 % limit);
+  do { crypto.getRandomValues(sample); } while (sample[0] >= ceiling);
+  return sample[0] % limit;
+}
+
+function shuffle<T>(source: readonly T[]) {
+  const copy = [...source];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = randomBelow(i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function newGame(users: { id: string; name: string }[], now: number): Game {
+  requireMove(users.length >= 2 && users.length <= 6 && new Set(users.map((user) => user.id)).size === users.length,
+    "Choose between two and six distinct players.");
+  const players = shuffle(users).map((user) => ({ ...user, cards: [], misses: 0, out: false }));
+  const order = shuffle(territories.map(({ id }) => id));
+  const board = territories.map((): Holding => ({ owner: null, armies: 3 }));
+  const dealt = order.length - order.length % players.length;
+  order.slice(0, dealt).forEach((id, index) => { board[id].owner = index % players.length; });
+  return {
+    players, board, turn: 0, roundTurn: 0, phase: "waiting", deadline: now + WAIT,
+    troops: 0, captured: false, occupation: null,
+    deck: shuffle([...order, order.length, order.length + 1]), discard: [],
+    trades: 0, winner: null, log: [`${players[0].name} goes first.`],
+  };
+}
+
+export function reinforcement(game: Game, player = game.turn) {
+  const count = game.board.filter(({ owner }) => owner === player).length;
+  return Math.max(3, Math.floor(count / 3)) + regions.reduce((bonus, { bonus: value }, region) =>
+    territories.every((t) => t.region !== region || game.board[t.id].owner === player) ? bonus + value : bonus, 0);
+}
+
+export function cardSymbol(card: number) {
+  return card >= territories.length ? "Wild" : ["Infantry", "Cavalry", "Artillery"][card % 3];
+}
+
+export function validSet(cards: number[]) {
+  const symbols = cards.map(cardSymbol).filter((symbol) => symbol !== "Wild");
+  const distinct = new Set(symbols).size;
+  return cards.length === 3 && new Set(cards).size === 3 && (distinct <= 1 || distinct === symbols.length);
+}
+
+export function tradeValue(trades: number) {
+  return [4, 6, 8, 10, 12, 15][trades] ?? 15 + (trades - 5) * 5;
+}
+
+function draw(game: Game) {
+  if (!game.deck.length) {
+    game.deck = shuffle(game.discard);
+    game.discard = [];
+  }
+  const card = game.deck.pop();
+  if (card !== undefined) game.players[game.turn].cards.push(card);
+}
+
+function finishTurn(game: Game, now: number) {
+  if (game.captured) {
+    draw(game);
+    game.log.push(`${game.players[game.turn].name} earned a card.`);
+  }
+  if (game.winner !== null) {
+    game.phase = "finished";
+    return;
+  }
+  const offset = game.players.findIndex((_, i) => !game.players[(game.turn + i + 1) % game.players.length].out);
+  if (offset < 0) {
+    game.phase = "finished";
+    game.log.push("The game ended after all players were removed.");
+    return;
+  }
+  game.turn = (game.turn + offset + 1) % game.players.length;
+  game.roundTurn++;
+  game.phase = "waiting";
+  game.deadline = now + WAIT;
+  game.troops = 0;
+  game.captured = false;
+  game.log.push(`${game.players[game.turn].name} is up.`);
+}
+
+function awardVictory(game: Game) {
+  if (game.board.every(({ owner }) => owner === game.turn)) {
+    game.winner = game.turn;
+    game.log.push(`${game.players[game.turn].name} conquered the world.`);
+  }
+}
+
+function occupy(game: Game, count: number, now: number) {
+  const move = game.occupation;
+  requireMove(move && Number.isInteger(count) && count >= move.minimum && count < game.board[move.from].armies,
+    "Move at least the winning dice count and leave one army behind.");
+  game.board[move.from].armies -= count;
+  game.board[move.to].armies = count;
+  game.occupation = null;
+  game.log.push(`${game.players[game.turn].name} moved ${count} armies into ${territories[move.to].name}.`);
+  awardVictory(game);
+  if (game.winner !== null) finishTurn(game, now);
+}
+
+export function advanceExpired(game: Game, now: number) {
+  if (game.phase === "finished" || game.deadline > now) return false;
+  const player = game.players[game.turn];
+  if (game.phase === "waiting") {
+    player.misses++;
+    const holdings = game.board.filter(({ owner }) => owner === game.turn);
+    const count = reinforcement(game);
+    for (let i = 0; i < count; i++) holdings[randomBelow(holdings.length)].armies++;
+    game.log.push(`${player.name} missed the start deadline. ${count} armies deployed automatically.`);
+    if (player.misses >= 3) {
+      holdings.forEach((holding) => { holding.owner = null; });
+      game.discard.push(...player.cards.splice(0));
+      player.out = true;
+      game.log.push(`${player.name} was removed after three consecutive missed turns.`);
+    }
+  } else {
+    game.log.push(`${player.name} ran out of time.`);
+    if (game.occupation) occupy(game, game.occupation.minimum, now);
+  }
+  if (game.winner === null) finishTurn(game, now);
+  return true;
+}
+
+export function play(game: Game, userId: string, move: Move, now: number) {
+  const player = game.players[game.turn];
+  requireMove(game.phase !== "finished" && game.deadline > now && player.id === userId, "You cannot act on this turn.");
+  requireMove(!game.occupation || move.type === "occupy", "Choose how many armies to move into the captured territory.");
+  if (game.phase !== "waiting" && player.cards.length >= 5 && !game.occupation && move.type !== "occupy") {
+    requireMove(move.type === "trade", "Trade in a set before continuing.");
+  }
+  switch (move.type) {
+    case "start":
+      requireMove(game.phase === "waiting", "The turn has already started.");
+      player.misses = 0;
+      game.deadline = now + PLAY;
+      game.phase = "deploy";
+      game.troops = reinforcement(game);
+      game.log.push(`${player.name} started their turn.`);
+      break;
+    case "trade": {
+      requireMove(game.phase === "deploy", "Trade cards during deployment.");
+      requireMove(move.cards.every((card) => player.cards.includes(card)) && validSet(move.cards), "Select a valid set of three cards.");
+      const eligible = move.cards.filter((card) => game.board[card]?.owner === game.turn);
+      requireMove(eligible.length === 0 ? move.bonus === -1 : eligible.includes(move.bonus), "Choose one matching territory you own.");
+      if (eligible.length) game.board[move.bonus].armies += 2;
+      player.cards = player.cards.filter((card) => !move.cards.includes(card));
+      game.discard.push(...move.cards);
+      const value = tradeValue(game.trades++);
+      game.troops += value;
+      game.log.push(`${player.name} traded a set for ${value} armies.`);
+      break;
+    }
+    case "deploy":
+      requireMove(game.phase === "deploy" && game.board[move.to]?.owner === game.turn &&
+        Number.isInteger(move.count) && move.count > 0 && move.count <= game.troops, "Choose a territory you own and a valid army count.");
+      game.board[move.to].armies += move.count;
+      game.troops -= move.count;
+      game.log.push(`${player.name} deployed ${move.count} to ${territories[move.to].name}.`);
+      break;
+    case "done-deploying":
+      requireMove(game.phase === "deploy" && !game.troops, "Deploy your available armies first.");
+      game.phase = "attack";
+      game.log.push(`${player.name} finished deploying.`);
+      break;
+    case "attack": {
+      const source = game.board[move.from];
+      const target = game.board[move.to];
+      const dice = move.auto ? 3 : move.dice;
+      requireMove(game.phase === "attack" && source?.owner === game.turn && target && target.owner !== game.turn &&
+        territories[move.from].adjacent.includes(move.to) && Number.isInteger(dice) && dice >= 1 && dice <= 3 && source.armies > dice,
+        "Choose adjacent enemy territory and leave one army behind.");
+      let lost = 0;
+      let defeated = 0;
+      const rolls: string[] = [];
+      do {
+        const attacker = Array.from({ length: dice }, () => 1 + randomBelow(6)).sort((a, b) => b - a);
+        const defender = Array.from({ length: Math.min(2, target.armies) }, () => 1 + randomBelow(6)).sort((a, b) => b - a);
+        if (!move.auto) rolls.push(` (${attacker.join(", ")} vs ${defender.join(", ")})`);
+        for (let i = 0; i < Math.min(attacker.length, defender.length); i++) {
+          if (attacker[i] > defender[i]) { target.armies--; defeated++; }
+          else { source.armies--; lost++; }
+        }
+      } while (move.auto && source.armies > 3 && target.armies > 0);
+      game.log.push(`${player.name} attacked ${territories[move.to].name} from ${territories[move.from].name}${rolls.join("")}. Losses: ${lost} attacking, ${defeated} defending.`);
+      if (!target.armies) {
+        const former = target.owner;
+        target.owner = game.turn;
+        game.occupation = { from: move.from, to: move.to, minimum: dice };
+        game.captured = true;
+        game.log.push(`${player.name} captured ${territories[move.to].name}.`);
+        if (former !== null && !game.board.some(({ owner }) => owner === former)) {
+          const eliminated = game.players[former];
+          eliminated.out = true;
+          player.cards.push(...eliminated.cards.splice(0));
+          game.log.push(`${player.name} eliminated ${eliminated.name}.`);
+          if (player.cards.length >= 5) game.phase = "deploy";
+        }
+      }
+      break;
+    }
+    case "occupy":
+      occupy(game, move.count, now);
+      break;
+    case "done-attacking":
+      requireMove(game.phase === "attack", "You are not in the attack phase.");
+      game.phase = "fortify";
+      game.log.push(`${player.name} finished attacking.`);
+      break;
+    case "fortify":
+      requireMove(game.phase === "fortify" && friendlyPath(game, move.from, move.to) && Number.isInteger(move.count) &&
+        move.count >= 1 && move.count < game.board[move.from].armies, "Choose connected friendly territories and leave one army behind.");
+      game.board[move.from].armies -= move.count;
+      game.board[move.to].armies += move.count;
+      game.log.push(`${player.name} moved ${move.count} armies to ${territories[move.to].name}.`);
+      finishTurn(game, now);
+      break;
+    case "end":
+      requireMove(game.phase === "fortify", "Finish attacking before ending your turn.");
+      game.log.push(`${player.name} ended their turn.`);
+      finishTurn(game, now);
+      break;
+  }
+}
+
+export function gameView(game: Game, userId: string | undefined) {
+  return {
+    board: game.board, turn: game.turn, phase: game.phase, deadline: game.deadline,
+    troops: game.troops, occupation: game.occupation, winner: game.winner, log: game.log,
+    roundTurn: game.roundTurn, trade: tradeValue(game.trades),
+    seat: game.players.findIndex((player) => player.id === userId),
+    players: game.players.map(({ name, cards, misses, out }) => ({ name, count: cards.length, misses, out })),
+    hand: game.players.find((player) => player.id === userId)?.cards.map((id) => ({
+      id, name: territories[id]?.name ?? "Wild card", symbol: cardSymbol(id),
+    })) ?? [],
+  };
+}
+export type GameView = ReturnType<typeof gameView>;

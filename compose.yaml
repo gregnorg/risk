@@ -1,29 +1,25 @@
 x-site: &site
-  build: .
   image: ${COMPOSE_PROJECT_NAME:-risk}-site
   environment:
-    DATABASE_URL: postgresql://turntable@db:5432/turntable
+    DATABASE_URL: postgresql://turntable@db:5432/atlas_conquest
     PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
     BETTER_AUTH_URL: ${PUBLIC_SITE_URL:-http://localhost:3000}
     PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-http://localhost:3000}
     RESEND_API_KEY: ${RESEND_API_KEY:-}
     RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
-    VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
-    VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
-    VAPID_SUBJECT: ${VAPID_SUBJECT:-}
 
 services:
   db:
     image: postgres:16-bookworm
     environment:
       POSTGRES_USER: turntable
-      POSTGRES_DB: turntable
+      POSTGRES_DB: atlas_conquest
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - atlas_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "turntable", "-d", "turntable"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "turntable", "-d", "atlas_conquest"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -31,6 +27,7 @@ services:
 
   migrate:
     <<: *site
+    pull_policy: never
     command: ["node", "scripts/compose-init.mjs"]
     depends_on:
       db:
@@ -38,6 +35,7 @@ services:
 
   app:
     <<: *site
+    build: .
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -51,4 +49,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  pgdata:
+  atlas_data:

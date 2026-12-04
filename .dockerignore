@@ -19,6 +19,5 @@
 !next-env.d.ts
 !next.config.ts
 !eslint.config.mjs
-!playwright.config.ts
 !instrumentation.ts
 !proxy.ts

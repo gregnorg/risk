@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { advanceExpired, gameView, newGame, play, reinforcement, tradeValue, validSet } from "../lib/conquest.ts";
+import { connections, regions, territories } from "../lib/world.ts";
+
+const hour = 3_600_000;
+const users = Array.from({ length: 6 }, (_, i) => ({ id: `user-${i}`, name: `Player ${i}` }));
+const setup = () => newGame(users.slice(0, 2), 0);
+
+test("a connected 42-territory board has the agreed region sizes and even allocations", () => {
+  assert.deepEqual(regions.map((_, id) => territories.filter((t) => t.region === id).length), [9, 4, 7, 6, 12, 4]);
+  assert.equal(new Set(connections.map(([a, b]) => [Math.min(a, b), Math.max(a, b)].join("-"))).size, connections.length);
+  const visited = new Set([0]);
+  for (const id of visited) for (const neighbor of territories[id].adjacent) visited.add(neighbor);
+  assert.equal(visited.size, 42);
+  for (let size = 2; size <= 6; size++) {
+    const game = newGame(users.slice(0, size), 0);
+    assert.equal(game.board.filter((tile) => tile.owner === null).length, 42 % size);
+    assert.ok(game.board.every((tile) => tile.armies === 3));
+    for (const i of game.players.keys()) {
+      assert.equal(game.board.filter((tile) => tile.owner === i).length, Math.floor(42 / size));
+    }
+  }
+});
+
+test("starting at the last moment gives a full hour and forfeits unused armies on timeout", () => {
+  const game = setup();
+  game.players[0].misses = 2;
+  const startedAt = 48 * hour - 1;
+  play(game, game.players[0].id, { type: "start" }, startedAt);
+  assert.equal(game.players[0].misses, 0);
+  assert.equal(game.deadline, startedAt + hour);
+  const to = game.board.findIndex((tile) => tile.owner === 0);
+  play(game, game.players[0].id, { type: "deploy", to, count: 1 }, startedAt);
+  assert.equal(advanceExpired(game, startedAt + hour - 1), false);
+  assert.equal(advanceExpired(game, startedAt + hour), true);
+  assert.equal(game.board[to].armies, 4);
+  assert.equal(game.board.reduce((sum, tile) => sum + tile.armies, 0), 127);
+  assert.equal(game.troops, 0);
+  assert.equal(game.deadline, startedAt + 49 * hour);
+});
+
+test("misses deploy armies, then neutralize holdings and discard the hand on the third consecutive miss", () => {
+  const game = setup();
+  const original = game.board.flatMap(({ owner }, id) => owner === 0 ? [id] : []);
+  const hand = game.deck.splice(0, 2);
+  game.players[0].cards = hand.slice();
+  const first = reinforcement(game);
+  advanceExpired(game, game.deadline);
+  assert.equal(original.reduce((total, id) => total + game.board[id].armies, 0), original.length * 3 + first);
+  for (let i = 0; i < 4; i++) advanceExpired(game, game.deadline);
+  assert.equal(game.players[0].out, true);
+  assert.ok(original.every((id) => game.board[id].owner === null));
+  assert.deepEqual(game.players[0].cards, []);
+  assert.deepEqual(game.discard, hand);
+  assert.equal(game.turn, 1);
+  advanceExpired(game, game.deadline);
+  assert.equal(game.phase, "finished");
+  assert.equal(game.winner, null);
+});
+
+test("expired occupation moves the minimum, preserves the conquest, and draws from reshuffled discards", () => {
+  const game = setup();
+  const from = 0;
+  const to = territories[from].adjacent[0];
+  game.phase = "attack";
+  game.board[from] = { owner: 0, armies: 7 };
+  game.board[to] = { owner: 0, armies: 0 };
+  game.occupation = { from, to, minimum: 3 };
+  game.captured = true;
+  game.deck = [];
+  game.discard = [to];
+  advanceExpired(game, game.deadline);
+  assert.equal(game.board[from].armies, 4);
+  assert.equal(game.board[to].armies, 3);
+  assert.deepEqual(game.players[0].cards, [to]);
+  assert.deepEqual(game.discard, []);
+  assert.equal(game.turn, 1);
+});
+
+test("mandatory card sets grant escalating armies and one eligible territory bonus", () => {
+  const game = setup();
+  game.players[0].cards = [0, 1, 2, 3, 4];
+  game.board[0].owner = 0;
+  assert.ok(validSet([0, 3, 6]));
+  assert.ok(validSet([1, 42, 43]));
+  assert.equal(validSet([0, 3, 1]), false);
+  assert.equal(tradeValue(6), 20);
+  play(game, game.players[0].id, { type: "start" }, 0);
+  assert.throws(() => play(game, game.players[0].id, { type: "deploy", to: 0, count: 1 }, 0), /trade/i);
+  const troops = game.troops;
+  play(game, game.players[0].id, { type: "trade", cards: [0, 1, 2], bonus: 0 }, 0);
+  assert.equal(game.troops, troops + 4);
+  assert.equal(game.board[0].armies, 5);
+  assert.deepEqual(game.players[0].cards, [3, 4]);
+});
+
+test("spectators and opponents receive card counts with only their own hand revealed", () => {
+  const game = setup();
+  game.players[0].cards = [1, 2];
+  game.players[1].cards = [4];
+  const publicView = gameView(game, undefined);
+  assert.deepEqual(publicView.players.map((player) => player.count), [2, 1]);
+  assert.deepEqual(publicView.hand, []);
+  assert.deepEqual(gameView(game, game.players[1].id).hand.map((card) => card.id), [4]);
+  assert.equal("deck" in publicView, false);
+  assert.equal("discard" in publicView, false);
+});
+
+test("auto attack stops at capture, then elimination forces a trade before further action", () => {
+  const game = setup();
+  const from = 0;
+  const to = territories[from].adjacent[0];
+  game.board.forEach((tile) => { tile.owner = 0; });
+  game.board[from].armies = 500;
+  game.board[to] = { owner: 1, armies: 1 };
+  const neutral = game.board.findIndex((_, id) => id !== from && id !== to);
+  game.board[neutral].owner = null;
+  game.players[0].cards = [0, 1, 2];
+  game.players[1].cards = [3, 4];
+  game.phase = "attack";
+  assert.throws(() => play(game, game.players[1].id, { type: "attack", from, to, dice: 3, auto: true }, 0), /cannot act/);
+  play(game, game.players[0].id, { type: "attack", from, to, dice: 3, auto: true }, 0);
+  assert.deepEqual(game.occupation, { from, to, minimum: 3 });
+  assert.equal(game.players[1].out, true);
+  assert.deepEqual(game.players[0].cards, [0, 1, 2, 3, 4]);
+  play(game, game.players[0].id, { type: "occupy", count: 3 }, 0);
+  assert.equal(game.board[to].armies, 3);
+  assert.throws(() => play(game, game.players[0].id, { type: "done-deploying" }, 0), /trade/i);
+});
+
+test("fortification follows a friendly chain and ends the turn after one move", () => {
+  const game = setup();
+  const from = territories[0];
+  const bridge = territories[from.adjacent[0]];
+  const to = bridge.adjacent.find((id) => id !== from.id && !from.adjacent.includes(id))!;
+  game.board.forEach((tile) => { tile.owner = 1; });
+  for (const id of [from.id, bridge.id, to]) game.board[id].owner = 0;
+  game.phase = "fortify";
+  assert.throws(() => play(game, game.players[0].id, { type: "fortify", from: from.id, to, count: 3 }, 0), /leave one/);
+  play(game, game.players[0].id, { type: "fortify", from: from.id, to, count: 2 }, 0);
+  assert.equal(game.board[from.id].armies, 1);
+  assert.equal(game.board[to].armies, 5);
+  assert.equal(game.turn, 1);
+  assert.equal(game.phase, "waiting");
+});

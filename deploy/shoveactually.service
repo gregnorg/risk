@@ -1,26 +1,17 @@
 [Unit]
-Description=Shove Actually production web application
-After=network-online.target postgresql.service
+Description=Atlas Conquest Docker Compose application
+Requires=docker.service
+After=docker.service network-online.target
 Wants=network-online.target
-Requires=postgresql.service
 
 [Service]
-Type=simple
-User=@@APP_USER@@
-Group=@@APP_GROUP@@
+Type=oneshot
+RemainAfterExit=yes
 WorkingDirectory=@@WEBSITE_DIR@@
-Environment=NODE_ENV=production
-Environment=PORT=3000
-EnvironmentFile=@@WEBSITE_DIR@@/.env.local
-ExecStart=@@NODE_BIN@@ @@WEBSITE_DIR@@/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000
-Restart=on-failure
-RestartSec=5
-TimeoutStopSec=30
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=@@WEBSITE_DIR@@/.next
+ExecStart=/usr/bin/docker compose up --detach --no-build --wait
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=180
+TimeoutStopSec=60
 
 [Install]
 WantedBy=multi-user.target

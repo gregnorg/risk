@@ -1,0 +1,132 @@
+import type { PoolClient } from "pg";
+import { Resend } from "resend";
+import { advanceExpired, gameView, MoveError, newGame, play, type Game, type Move } from "./conquest.ts";
+import { pool } from "./db.ts";
+import { withTransaction } from "./transaction.ts";
+
+type Row = { id: string; state: Game; revision: number; reminder_at: Date | null };
+const day = 86_400_000;
+
+function deadlines(game: Game) {
+  return [
+    game.phase === "finished" ? null : new Date(game.deadline),
+    game.phase === "waiting" ? new Date(game.deadline - day) : null,
+  ];
+}
+
+async function save(client: PoolClient, row: Row) {
+  const { rows } = await client.query<{ revision: number }>(
+    `UPDATE conquest_game SET state = $2, deadline = $3, reminder_at = $4, revision = revision + 1
+     WHERE id = $1 RETURNING revision`,
+    [row.id, row.state, ...deadlines(row.state)],
+  );
+  row.revision = rows[0].revision;
+}
+
+export async function createGame(creator: string, opponents: string[]) {
+  const ids = [creator, ...opponents];
+  if (ids.length < 2 || ids.length > 6 || new Set(ids).size !== ids.length) {
+    throw new MoveError("Pick one to five different opponents.");
+  }
+  return withTransaction(async (client) => {
+    const { rows } = await client.query<{ id: string; name: string }>(
+      'SELECT id, username AS name FROM "user" WHERE id = ANY($1) AND username IS NOT NULL', [ids],
+    );
+    if (rows.length !== ids.length) throw new MoveError("One of those players is unavailable.");
+    const game = newGame(rows, Date.now());
+    const id = crypto.randomUUID();
+    await client.query(
+      "INSERT INTO conquest_game (id, state, deadline, reminder_at) VALUES ($1, $2, $3, $4)",
+      [id, game, ...deadlines(game)],
+    );
+    await client.query("INSERT INTO conquest_player (game_id, user_id) SELECT $1, unnest($2::text[])", [id, ids]);
+    return id;
+  });
+}
+
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+async function withGame<T>(id: string, operation: (client: PoolClient, row: Row) => Promise<T>) {
+  if (!uuid.test(id)) return null;
+  return withTransaction(async (client) => {
+    const { rows } = await client.query<Row>("SELECT * FROM conquest_game WHERE id = $1 FOR UPDATE", [id]);
+    return rows[0] ? operation(client, rows[0]) : null;
+  });
+}
+
+export async function readGame(id: string, userId?: string) {
+  return withGame(id, async (client, row) => {
+    if (advanceExpired(row.state, Date.now())) await save(client, row);
+    return { game: gameView(row.state, userId), revision: row.revision };
+  });
+}
+
+export async function submitMove(id: string, userId: string, revision: number, move: Move) {
+  return withGame(id, async (client, row) => {
+    const now = Date.now();
+    if (advanceExpired(row.state, now)) await save(client, row);
+    let error: string | undefined;
+    if (revision !== row.revision) error = "The game changed. Review the board before trying again.";
+    else {
+      try {
+        play(row.state, userId, move, now);
+        await save(client, row);
+      } catch (caught) {
+        if (!(caught instanceof MoveError)) throw caught;
+        error = caught.message;
+      }
+    }
+    return { game: gameView(row.state, userId), revision: row.revision, error };
+  });
+}
+
+export async function listGames(userId?: string) {
+  const relation = userId ? "JOIN conquest_player p ON p.game_id = g.id AND p.user_id = $1" : "";
+  const { rows } = await pool.query<{
+    id: string; names: string[]; phase: Game["phase"]; current: string; winner: string | null;
+  }>(`SELECT g.id, ARRAY(SELECT jsonb_array_elements(g.state->'players')->>'name') AS names,
+           g.state->>'phase' AS phase, g.state->'players'->((g.state->>'turn')::int)->>'name' AS current,
+           g.state->'players'->((g.state->>'winner')::int)->>'name' AS winner
+    FROM conquest_game g ${relation} ORDER BY g.created_at DESC`, userId ? [userId] : []);
+  return rows;
+}
+
+export async function maintainGames() {
+  const expired = await pool.query<{ id: string }>(
+    "SELECT id FROM conquest_game WHERE deadline <= now() ORDER BY deadline LIMIT 100",
+  );
+  for (const { id } of expired.rows) {
+    await withGame(id, async (client, row) => {
+      if (advanceExpired(row.state, Date.now())) await save(client, row);
+    });
+  }
+
+  const { RESEND_API_KEY: key, RESEND_FROM_EMAIL: from, PUBLIC_SITE_URL: url } = process.env;
+  if (!key || !from || !url) return;
+  const resend = new Resend(key);
+  const due = await pool.query<{ id: string }>(
+    "SELECT id FROM conquest_game WHERE reminder_at <= now() AND deadline > now() ORDER BY reminder_at LIMIT 25",
+  );
+  for (const { id } of due.rows) {
+    try {
+      await withGame(id, async (client, row) => {
+        const now = Date.now();
+        if (row.state.phase !== "waiting" || !row.reminder_at || +row.reminder_at > now || row.state.deadline <= now) return;
+        const player = row.state.players[row.state.turn];
+        const { rows } = await client.query<{ email: string }>('SELECT email FROM "user" WHERE id = $1', [player.id]);
+        if (rows[0]) {
+          const result = await resend.emails.send({
+            from,
+            to: rows[0].email,
+            subject: "Your conquest turn is waiting",
+            text: `Start your turn before ${new Date(row.state.deadline).toUTCString()}: ${new URL(`/games/${id}`, url)}`,
+          }, { idempotencyKey: `conquest-${id}-${row.state.roundTurn}`, signal: AbortSignal.timeout(5000) });
+          if (result.error) throw new Error(result.error.message);
+        }
+        await client.query("UPDATE conquest_game SET reminder_at = NULL WHERE id = $1", [id]);
+      });
+    } catch (error) {
+      console.error("Conquest reminder failed", error);
+    }
+  }
+}

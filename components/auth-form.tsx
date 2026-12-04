@@ -74,10 +74,11 @@ export function AuthForm({ mode, allowSignup = false }: { mode: "login" | "signu
             required
           />
         </label>
-        <label>
-          Password
-          <span className="password-field">
+        <div className="password-group">
+          <label htmlFor="auth-password">Password</label>
+          <div className="password-field">
             <input
+              id="auth-password"
               name="password"
               type={showPassword ? "text" : "password"}
               minLength={signup ? 12 : 8}
@@ -93,8 +94,8 @@ export function AuthForm({ mode, allowSignup = false }: { mode: "login" | "signu
             >
               {showPassword ? "Hide" : "Show"}
             </button>
-          </span>
-        </label>
+          </div>
+        </div>
         {!signup && <Link className="forgot-password-link" href="/forgot-password">Forgot password?</Link>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="button" disabled={!hydrated || busy}>{busy ? "Please wait…" : signup ? "Create account" : "Log in"}</button>
