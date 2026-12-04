@@ -118,7 +118,7 @@ export async function maintainGames() {
           const result = await resend.emails.send({
             from,
             to: rows[0].email,
-            subject: "Your conquest turn is waiting",
+            subject: "Your WarTable turn is waiting",
             text: `Start your turn before ${new Date(row.state.deadline).toUTCString()}: ${new URL(`/games/${id}`, url)}`,
           }, { idempotencyKey: `conquest-${id}-${row.state.roundTurn}`, signal: AbortSignal.timeout(5000) });
           if (result.error) throw new Error(result.error.message);

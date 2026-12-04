@@ -1,5 +1,5 @@
 [Unit]
-Description=Atlas Conquest Docker Compose application
+Description=WarTable Docker Compose application
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target

@@ -6,7 +6,7 @@ import { SignOutLink } from "@/components/sign-out-link";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Atlas Conquest",
+  title: "WarTable",
   description: "A multiplayer game of world conquest.",
 };
 
@@ -16,7 +16,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="en">
       <body>
         <header className="topbar">
-          <Link className="brand" href="/">Atlas Conquest</Link>
+          <Link className="brand" href="/">WarTable</Link>
           <nav aria-label="Main">
             <Link href="/games/all">Public games</Link>
             {session ? <>

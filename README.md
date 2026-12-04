@@ -1,6 +1,6 @@
-# Atlas Conquest
+# WarTable
 
-Atlas Conquest is a browser game for 2–6 players on an original, 42-territory world map. Sign up, choose opponents by username, and start playing immediately. Public games are available to visitors without an account.
+WarTable is a browser game for 2–6 players on an original, 42-territory world map. Sign up, choose opponents by username, and start playing immediately. Public games are available to visitors without an account.
 
 ## Run with Docker Compose
 

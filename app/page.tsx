@@ -9,7 +9,7 @@ export default async function Home() {
     <div className="home">
       <section className="hero">
         <div className="hero-copy">
-          <h1>Atlas<br />Conquest</h1>
+          <h1>WarTable</h1>
           <p>Command your armies across 42 territories in a turn-based game for 2–6 players.</p>
           <div className="actions">
             <Link className="button" href={session ? "/games/new" : "/signup"}>{session ? "Start a game" : "Create account"}</Link>
