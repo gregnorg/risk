@@ -7,6 +7,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+User=@@WEBSITE_USER@@
 WorkingDirectory=@@WEBSITE_DIR@@
 ExecStart=/usr/bin/docker compose up --detach --no-build --wait
 ExecStop=/usr/bin/docker compose stop
