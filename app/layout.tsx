@@ -1,14 +1,19 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { SignOutLink } from "@/components/sign-out-link";
+import { HomeScreenOrientation, MyGamesLink } from "@/components/home-screen";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "WarTable",
   description: "A multiplayer game of world conquest.",
+  appleWebApp: { capable: true, title: "WarTable" },
+  icons: { apple: "/wartable-180.png" },
 };
+
+export const viewport: Viewport = { themeColor: "#101b22" };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -19,14 +24,15 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <Link className="brand" href="/">WarTable</Link>
           <nav aria-label="Main">
             <Link href="/games/all">Public games</Link>
+            <MyGamesLink key={session?.user.id} signedIn={Boolean(session)} />
             {session ? <>
-              <Link href="/games">My games</Link>
               {session.user.role?.split(",").includes("admin") && <Link href="/admin">Admin</Link>}
               <span>{session.user.username}</span>
               <SignOutLink />
             </> : <Link href="/login">Log in</Link>}
           </nav>
         </header>
+        <HomeScreenOrientation />
         <main>{children}</main>
       </body>
     </html>

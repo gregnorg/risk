@@ -84,6 +84,9 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
       const result = await makeMove(id, revision, move);
       if ("game" in result) {
         setSnapshot((current) => result.revision >= current.revision ? result : current);
+        if (result.game.turn !== game.turn || result.game.phase === "finished") {
+          window.dispatchEvent(new Event("wartable:turn-change"));
+        }
       }
       if (result.error) setError(result.error);
       else if (move.type === "trade") { setCards([]); setBonus(-1); }
