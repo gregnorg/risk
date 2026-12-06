@@ -35,7 +35,8 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
     : myTurn ? "Your turn" : `${game.players[game.turn].name}’s turn`;
   const deployAmount = Math.min(count, game.troops);
   const maxSource = (game.board[source]?.armies ?? 1) - 1;
-  const occupationMax = game.occupation ? game.board[game.occupation.from].armies - 1 : undefined;
+  const occupation = game.occupation;
+  const occupationMax = occupation ? game.board[occupation.from].armies - 1 : 0;
   const requiredTrade = game.hand.length >= 5;
   const territoryBonusChoices = cards.filter((card) => game.board[card]?.owner === game.seat);
   const diceLimit = Math.min(3, Math.max(1, maxSource));
@@ -144,13 +145,17 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
           {game.phase === "waiting" && <button onClick={() => {
             setSource(-1); setTarget(-1); setCount(1); void submit({ type: "start" });
           }}>Start turn</button>}
-          {game.occupation && <form className="stack" onSubmit={(event) => {
+          {occupation && <form className="stack" onSubmit={(event) => {
             event.preventDefault();
             void submit({ type: "occupy", count: Number(new FormData(event.currentTarget).get("armies")) });
           }}>
-            <label>Move into {territories[game.occupation.to].name}
-              <input key={`${game.occupation.from}-${game.occupation.to}`} type="number" name="armies" min={game.occupation.minimum}
-                max={occupationMax} defaultValue={occupationMax} required />
+            <label>Move into {territories[occupation.to].name}
+              <select key={`${occupation.from}-${occupation.to}`} name="armies" defaultValue={occupationMax} required>
+                {Array.from({ length: occupationMax - occupation.minimum + 1 }, (_, index) => {
+                  const armies = occupation.minimum + index;
+                  return <option key={armies} value={armies}>{armies}</option>;
+                })}
+              </select>
             </label>
             <button>Move armies</button>
           </form>}
