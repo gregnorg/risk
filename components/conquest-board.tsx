@@ -46,6 +46,12 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
     const { owner, armies } = game.board[index];
     return `${territories[index].name} · ${owner === null ? "Neutral" : game.players[owner].name} · ${armies}`;
   };
+  const cardLabel = (card: GameView["hand"][number]) => {
+    const territory = territories[card.id];
+    const color = territory ? regions[territory.region].color : undefined;
+    const owned = territory && game.board[card.id]?.owner === game.seat;
+    return <span style={{ color, fontWeight: owned ? 700 : undefined }}>{card.name} · {card.symbol}</span>;
+  };
 
   useEffect(() => {
     const updateClock = () => setNow(Date.now());
@@ -236,7 +242,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
             <p>The next set is worth {game.trade} armies.</p>
             {game.hand.map((card) => <label className="card-option" key={card.id}>
               <input type="checkbox" checked={cards.includes(card.id)} onChange={() => selectCard(card.id)} />
-              {card.name} · {card.symbol}
+              {cardLabel(card)}
             </label>)}
             {territoryBonusChoices.length > 0 && <label>Territory bonus
               <select aria-label="Territory bonus" value={bonus} onChange={(event) => setBonus(Number(event.target.value))}>
@@ -248,7 +254,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
         </fieldset>}
         {participant && !(myTurn && game.phase === "deploy" && !game.occupation && game.hand.length >= 3) && <div className="trade-controls">
           <h3>Your cards</h3>
-          {game.hand.length ? <ul className="hand">{game.hand.map((card) => <li key={card.id}>{card.name} · {card.symbol}</li>)}</ul> : <p>No cards yet.</p>}
+          {game.hand.length ? <ul className="hand">{game.hand.map((card) => <li key={card.id}>{cardLabel(card)}</li>)}</ul> : <p>No cards yet.</p>}
         </div>}
       </aside>
     </div>
