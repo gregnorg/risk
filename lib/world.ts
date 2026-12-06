@@ -98,8 +98,8 @@ export const connections: [number, number][] = [
   // Oceania
   [38, 39], [38, 40], [39, 40], [39, 41], [40, 41],
   // Routes between regions
-  [25, 26], [25, 29], [0, 28], [5, 13], [7, 14], [8, 9], [10, 21],
-  [14, 19], [18, 20], [18, 29], [23, 30], [36, 38], [37, 39],
+  [25, 26], [25, 29], [0, 28], [5, 13], [7, 14], [8, 9], [10, 19],
+  [14, 19], [18, 20], [18, 29], [23, 30], [37, 38],
 ];
 export const territories = points.map(([name, x, y, region, marker = [x, y]], id) => ({
   id, name, x, y, region, marker,

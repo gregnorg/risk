@@ -23,6 +23,16 @@ test("a connected 42-territory board has the agreed region sizes and even alloca
   }
 });
 
+test("the Atlantic and Australian attack routes use the classic board connections", () => {
+  const atlanticRoutes = connections.filter(([a, b]) =>
+    regions[territories[a].region].name === "Southern America" && regions[territories[b].region].name === "Africa");
+  const australiaRoutes = connections.filter(([a, b]) =>
+    territories[a].region !== territories[b].region &&
+    [a, b].some((id) => regions[territories[id].region].name === "Oceania"));
+  assert.deepEqual(atlanticRoutes.map((route) => route.map((id) => territories[id].name)), [["Amazon", "Maghreb"]]);
+  assert.deepEqual(australiaRoutes.map((route) => route.map((id) => territories[id].name)), [["Indochina", "Sundaland"]]);
+});
+
 test("starting at the last moment gives a full hour and forfeits unused armies on timeout", () => {
   const game = setup();
   game.players[0].misses = 2;
