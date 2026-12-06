@@ -47,10 +47,8 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
     {regions.map((region, id) => <polygon key={region.name} points={region.shape} fill={region.color} fillOpacity=".24"
       stroke={region.color} strokeOpacity=".65" strokeWidth="2" data-region={id} />)}
     {territories.map((territory) => {
-      const holding = holdings?.[territory.id];
-      const color = holding?.owner == null ? regions[territory.region].color : playerColors[holding.owner];
       return <polygon key={territory.id} points={cells[territory.id]} clipPath={`url(#${clip}-${territory.region})`}
-        fill={color} fillOpacity={holding ? ".27" : ".40"} stroke="#142a32" strokeWidth="1.5"
+        fill={regions[territory.region].color} fillOpacity=".40" stroke="#142a32" strokeWidth="1.5"
         className={onSelect ? "map-cell" : undefined} onClick={onSelect ? () => onSelect(territory.id) : undefined} />;
     })}
     <g pointerEvents="none">
