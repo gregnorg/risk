@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { advanceExpired, gameView, newGame, play, reinforcement, tradeValue, validSet } from "../lib/conquest.ts";
-import { connections, regions, territories } from "../lib/world.ts";
+import { connections, regions, territories, waterCrossings } from "../lib/world.ts";
 
 const hour = 3_600_000;
 const users = Array.from({ length: 6 }, (_, i) => ({ id: `user-${i}`, name: `Player ${i}` }));
@@ -52,7 +52,7 @@ test("classic islands, continent assignments, and intercontinental routes are pl
     ["Afghanistan", "China", "Siberia", "Ukraine"]);
 });
 
-test("land borders match playable routes and at most three territories meet at a corner", () => {
+test("map crossings and borders match playable routes and corners are unambiguous", () => {
   const edges = new Map<string, number[]>();
   const corners = new Map<string, number>();
   for (const { id, shape } of territories) {
@@ -69,18 +69,31 @@ test("land borders match playable routes and at most three territories meet at a
     }
   }
 
-  const landRoutes = connections.filter(([a, b]) => {
-    const first = territories[a];
-    const second = territories[b];
-    if (first.island || second.island) return false;
-    const regions = [first.region, second.region];
-    return first.region === second.region ||
-      (regions.includes(0) && regions.includes(1)) ||
-      (regions.includes(2) && regions.includes(4));
-  });
-  const sharedBorders = [...edges.values()].filter((owners) => owners.length === 2);
-  assert.deepEqual(new Set(sharedBorders.map((ids) => ids.join("-"))),
-    new Set(landRoutes.map((ids) => ids.join("-"))));
+  const drawnRoutes = new Set([...edges.values()].filter((owners) => owners.length === 2)
+    .map((owners) => owners.join("-")));
+  assert.ok(drawnRoutes.has("20-30"), "Egypt and the Middle East share a land border");
+
+  const coastEdges = [...edges].filter(([, owners]) => owners.length === 1);
+  const onCoast = (point: string, territory: number) => {
+    const [x, y] = point.split(",").map(Number);
+    return coastEdges.some(([edge, [owner]]) => {
+      if (owner !== territory) return false;
+      const [[ax, ay], [bx, by]] = edge.split(" ").map((vertex) => vertex.split(",").map(Number));
+      const cross = (x - ax) * (by - ay) - (y - ay) * (bx - ax);
+      return Math.abs(cross) < 1e-6 &&
+        x >= Math.min(ax, bx) && x <= Math.max(ax, bx) &&
+        y >= Math.min(ay, by) && y <= Math.max(ay, by);
+    });
+  };
+
+  for (const [a, b, ...legs] of waterCrossings) {
+    const key = `${a}-${b}`;
+    assert.ok(!drawnRoutes.has(key), `Duplicate route ${key}`);
+    assert.ok(onCoast(legs[0].split(" ")[0], a), `Route ${key} must start on its coast`);
+    assert.ok(onCoast(legs.at(-1)!.split(" ").at(-1)!, b), `Route ${key} must end on its coast`);
+    drawnRoutes.add(key);
+  }
+  assert.deepEqual(drawnRoutes, new Set(connections.map((route) => route.join("-"))));
 });
 
 test("starting at the last moment gives a full hour and forfeits unused armies on timeout", () => {

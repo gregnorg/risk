@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { connections, regions, territories } from "@/lib/world";
+import { regions, territories, waterCrossings } from "@/lib/world";
 
 export const playerColors = ["#f2b45d", "#54cfcc", "#eb827a", "#b7a1ff", "#a9d37d", "#f19bca"];
 
@@ -9,30 +9,18 @@ const sideLabels = new Map<string, { x: number; textAnchor: "start" | "end" }>([
   ["Northern Europe", { x: 16, textAnchor: "start" }],
 ]);
 
-const edges = new Map<string, number[]>();
-for (const { id, shape } of territories) {
+const edges = new Map<string, number>();
+for (const { shape } of territories) {
   const vertices = shape.split(" ");
   for (const [index, from] of vertices.entries()) {
     const to = vertices[(index + 1) % vertices.length];
     const edge = [from, to].sort().join(" ");
-    const owners = edges.get(edge) ?? [];
-    owners.push(id);
-    edges.set(edge, owners);
+    edges.set(edge, (edges.get(edge) ?? 0) + 1);
   }
 }
 
-const borderRoutes = new Set<string>();
-const coastline: string[] = [];
-for (const [edge, owners] of edges) {
-  if (owners.length === 2) {
-    borderRoutes.add(owners.join("-"));
-  } else {
-    coastline.push(`M${edge}`);
-  }
-}
-
-const waterRoutes = connections.filter(([a, b]) =>
-  !borderRoutes.has(`${a}-${b}`) && (a !== 0 || b !== 28));
+const coastline = [...edges].filter(([, count]) => count === 1)
+  .map(([edge]) => `M${edge}`).join(" ");
 
 type MapProps = {
   holdings?: { owner: number | null; armies: number }[];
@@ -56,16 +44,13 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
         className={onSelect ? "map-cell" : undefined} onClick={onSelect ? () => onSelect(territory.id) : undefined} />;
     })}
     <g pointerEvents="none">
-      <path d={coastline.join(" ")} fill="none" stroke="#92a6a8" strokeOpacity=".7" strokeWidth="2" strokeLinecap="round" />
-      {waterRoutes.map(([a, b]) => {
-        const first = territories[a];
-        const second = territories[b];
+      {waterCrossings.map(([a, b, ...legs]) => {
         const linked = source === a || source === b;
-        return <line key={`${a}-${b}`} x1={first.x} y1={first.y} x2={second.x} y2={second.y}
-          stroke={linked ? "#fff3d8" : "#dfdfc6"} strokeOpacity={linked ? ".9" : ".45"} strokeWidth={linked ? 2 : 1}
-          strokeDasharray="4 4" />;
+        return <path key={`${a}-${b}`} d={legs.map((leg) => `M${leg}`).join(" ")}
+          fill="none" stroke={linked ? "#fff3d8" : "#dfdfc6"} strokeOpacity={linked ? ".9" : ".65"}
+          strokeWidth={linked ? 2 : 1.25} strokeDasharray="3 3" />;
       })}
-      <path d="M101 85 L3 85 M997 78 L888 78" stroke="#dfdfc6" strokeOpacity=".68" strokeDasharray="4 4" />
+      <path d={coastline} fill="none" stroke="#92a6a8" strokeOpacity=".7" strokeWidth="2" strokeLinecap="round" />
     </g>
     {territories.map(({ id, x, y, name, region }) => {
       const holding = holdings?.[id];
