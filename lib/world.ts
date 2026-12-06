@@ -1,81 +1,57 @@
-const northernAmericaCoast = "224,247 178,226 152,183 108,147 74,132 66,107 48,70 130,35 244,36 277,65 290,94 277,119 261,128 223,160 202,189 208,219 236,233";
-const southernAmericaCoast = "236,233 262,227 306,242 352,274 326,329 291,377 278,426 255,408 248,356 226,321 214,277 224,247";
-const europeCoast = "559,160 531,173 479,156 459,158 455,139 478,121 483,93 472,83 486,70 503,42 539,37 568,50";
-const asiaCoast = "568,50 640,37 758,47 822,31 931,67 949,99 911,121 880,155 857,203 834,227 853,265 823,281 787,229 757,222 722,265 698,238 673,205 633,196 612,218 571,186 559,160";
-const africaCoast = "445,175 499,168 546,181 566,199 608,233 574,271 555,323 530,361 501,329 484,282 461,254 426,243 418,206";
-const australiaCoast = "784,287 831,290 864,306 909,295 965,330 986,381 955,422 918,425 895,396 829,400 807,378 823,337 784,306";
-
-const europeAsiaBorderBends = ["582,116", "567,143"];
-export const continentBorders = [
-  "224,247 236,233",
-  `568,50 ${europeAsiaBorderBends.join(" ")} 559,160`,
-];
-
-function joinCoasts(first: string, second: string) {
-  // The first coast ends where the second begins, and the polygon closes itself.
-  return `${first} ${second.slice(second.indexOf(" ") + 1, second.lastIndexOf(" "))}`;
-}
-
-export const landmasses = [
-  joinCoasts(northernAmericaCoast, southernAmericaCoast),
-  joinCoasts(europeCoast, asiaCoast),
-  africaCoast,
-  australiaCoast,
-];
-
 export const regions = [
-  { name: "Northern America", bonus: 5, color: "#eab86a", shape: northernAmericaCoast },
-  { name: "Southern America", bonus: 2, color: "#cb8270", shape: southernAmericaCoast },
-  { name: "Europe", bonus: 5, color: "#97b6dd", shape: `${europeCoast} ${europeAsiaBorderBends.join(" ")}` },
-  { name: "Africa", bonus: 3, color: "#b9a779", shape: africaCoast },
-  { name: "Asia", bonus: 7, color: "#99bb92", shape: `${asiaCoast} ${[...europeAsiaBorderBends].reverse().join(" ")}` },
-  { name: "Oceania", bonus: 2, color: "#baa3d3", shape: australiaCoast },
+  { name: "Northern America", bonus: 5, color: "#eab86a" },
+  { name: "Southern America", bonus: 2, color: "#cb8270" },
+  { name: "Europe", bonus: 5, color: "#97b6dd" },
+  { name: "Africa", bonus: 3, color: "#b9a779" },
+  { name: "Asia", bonus: 7, color: "#99bb92" },
+  { name: "Oceania", bonus: 2, color: "#baa3d3" },
 ];
 
+// Shared borders use the same vertices in both polygons.
 // Territory order is persisted in army holdings, cards, and pending occupations.
-const points: [name: string, x: number, y: number, region: number, island?: string][] = [
-  ["Alaska", 101, 85, 0],
-  ["Alberta", 124, 128, 0],
-  ["Northwest Territory", 173, 65, 0],
-  ["Ontario", 178, 109, 0],
-  ["Quebec", 249, 98, 0],
-  ["Greenland", 328, 72, 0, "303,63 328,44 353,53 363,72 342,103 316,96"],
-  ["Western United States", 160, 154, 0],
-  ["Eastern United States", 222, 147, 0],
-  ["Central America", 197, 215, 0],
-  ["Venezuela", 247, 257, 1],
-  ["Brazil", 296, 275, 1],
-  ["Peru", 249, 313, 1],
-  ["Argentina", 271, 381, 1],
-  ["Iceland", 427, 76, 2, "409,77 421,62 441,63 447,76 435,88 419,89"],
-  ["Western Europe", 478, 140, 2],
-  ["Scandinavia", 512, 61, 2],
-  ["Northern Europe", 513, 105, 2],
-  ["Great Britain", 450, 109, 2, "448,90 461,95 456,108 467,120 451,126 435,121 440,107"],
-  ["Southern Europe", 527, 145, 2],
-  ["North Africa", 462, 212, 3],
-  ["Egypt", 531, 195, 3],
-  ["Madagascar", 586, 320, 3, "589,294 601,303 595,329 581,345 573,331 580,313"],
-  ["Congo", 500, 269, 3],
-  ["East Africa", 564, 234, 3],
-  ["South Africa", 528, 326, 3],
-  ["Ural", 609, 84, 4],
-  ["Siberia", 675, 62, 4],
-  ["Yakutsk", 776, 77, 4],
-  ["Kamchatka", 888, 78, 4],
-  ["Afghanistan", 640, 142, 4],
-  ["Middle East", 605, 177, 4],
-  ["Ukraine", 550, 85, 2],
-  ["Irkutsk", 731, 113, 4],
-  ["China", 744, 171, 4],
-  ["Mongolia", 782, 129, 4],
-  ["Japan", 911, 157, 4, "922,134 933,140 927,158 904,181 890,178 899,160"],
-  ["India", 718, 224, 4],
-  ["Siam", 817, 214, 4],
-  ["Indonesia", 825, 300, 5],
-  ["New Guinea", 917, 326, 5],
-  ["Western Australia", 853, 367, 5],
-  ["Eastern Australia", 951, 389, 5],
+const points: [name: string, x: number, y: number, region: number, shape: string, island?: true][] = [
+  ["Alaska", 101, 85, 0, "136,96 72.66,127.81 66,107 48,70 126.32,36.57"],
+  ["Alberta", 124, 128, 0, "136,96 146,86 153.38,125.25 126.65,162.26 108,147 74,132 72.66,127.81"],
+  ["Northwest Territory", 173, 65, 0, "217,35.76 146,86 136,96 126.32,36.57 130,35"],
+  ["Ontario", 178, 109, 0, "217,35.76 238,35.95 214.66,111.02 189.79,139.82 153.38,125.25 146,86"],
+  ["Quebec", 249, 98, 0, "238,35.95 244,36 277,65 290,94 277,119 261,128 254.86,133.17 214.66,111.02"],
+  ["Greenland", 328, 72, 0, "303,63 328,44 353,53 363,72 342,103 316,96", true],
+  ["Western United States", 160, 154, 0, "126.65,162.26 153.38,125.25 189.79,139.82 193.79,175.22 159.77,195.86 152,183"],
+  ["Eastern United States", 222, 147, 0, "193.79,175.22 189.79,139.82 214.66,111.02 254.86,133.17 223,160 208.15,180.5"],
+  ["Central America", 197, 215, 0, "159.77,195.86 193.79,175.22 208.15,180.5 202,189 208,219 236,233 224,247 178,226"],
+  ["Venezuela", 247, 257, 1, "283.17,234.22 264.74,284.4 216.49,286.13 214,277 224,247 236,233 262,227"],
+  ["Brazil", 296, 275, 1, "320.39,336.7 303.87,332.81 264.74,284.4 283.17,234.22 306,242 352,274 326,329"],
+  ["Peru", 249, 313, 1, "216.49,286.13 264.74,284.4 303.87,332.81 245.33,351.75 226,321"],
+  ["Argentina", 271, 381, 1, "245.33,351.75 303.87,332.81 320.39,336.7 291,377 278,426 255,408 248,356"],
+  ["Iceland", 427, 76, 2, "409,77 421,62 441,63 447,76 435,88 419,89", true],
+  ["Western Europe", 478, 140, 2, "480.42,107.42 503.7,130.7 500.41,163 479,156 459,158 455,139 478,121"],
+  ["Scandinavia", 512, 61, 2, "550.49,42.15 524.86,82.72 472.99,83.9 472,83 486,70 503,42 539,37"],
+  ["Northern Europe", 513, 105, 2, "503.7,130.7 480.42,107.42 483,93 472.99,83.9 524.86,82.72 543.31,116.84"],
+  ["Great Britain", 450, 109, 2, "448,90 461,95 456,108 467,120 451,126 435,121 440,107", true],
+  ["Southern Europe", 527, 145, 2, "564,149.38 559,160 531,173 500.41,163 503.7,130.7 543.31,116.84"],
+  ["North Africa", 462, 212, 3, "519,223 509,239 461,254 426,243 418,206 445,175 488.1,169.41"],
+  ["Egypt", 531, 195, 3, "519,223 488.1,169.41 499,168 546,181 566,199"],
+  ["Madagascar", 586, 320, 3, "589,294 601,303 595,329 581,345 573,331 580,313", true],
+  ["Congo", 500, 269, 3, "461,254 509,239 548.02,280.79 493.29,307.67 484,282"],
+  ["East Africa", 564, 234, 3, "566,199 608,233 574,271 567.62,288.46 548.02,280.79 509,239 519,223"],
+  ["South Africa", 528, 326, 3, "493.29,307.67 548.02,280.79 567.62,288.46 555,323 530,361 501,329"],
+  ["Ural", 609, 84, 4, "576,126.8 582,116 568,50 630.57,38.7 671,112 655,130 592.89,129.89"],
+  ["Siberia", 675, 62, 4, "718,126 719,144 671,112 630.57,38.7 640,37 729.2,44.56 726.69,61.49"],
+  ["Yakutsk", 776, 77, 4, "797,91 726.69,61.49 729.2,44.56 758,47 822,31 832.38,34.43"],
+  ["Kamchatka", 888, 78, 4, "880,155 795,108 797,91 832.38,34.43 931,67 949,99 911,121"],
+  ["Afghanistan", 640, 142, 4, "658,184 570,137.6 576,126.8 592.89,129.89 655,130 686.64,175.74"],
+  ["Middle East", 605, 177, 4, "564,149.38 567,143 570,137.6 658,184 651,200.05 633,196 612,218 571,186 559,160"],
+  ["Ukraine", 550, 85, 2, "576,126.8 570,137.6 567,143 564,149.38 543.31,116.84 524.86,82.72 550.49,42.15 568,50 582,116"],
+  ["Irkutsk", 731, 113, 4, "718,126 726.69,61.49 797,91 795,108"],
+  ["China", 744, 171, 4, "804,180 871,175 864,188 767.12,215.22 686.64,175.74 655,130 671,112 719,144"],
+  ["Mongolia", 782, 129, 4, "804,180 719,144 718,126 795,108 880,155 871,175"],
+  ["Japan", 911, 157, 4, "922,134 933,140 927,158 904,181 890,178 899,160", true],
+  ["India", 718, 224, 4, "651,200.05 658,184 686.64,175.74 767.12,215.22 768.06,224.58 757,222 722,265 698,238 673,205"],
+  ["Siam", 817, 214, 4, "864,188 857,203 834,227 853,265 823,281 787,229 768.06,224.58 767.12,215.22"],
+  ["Indonesia", 825, 300, 5, "873.64,303.64 868.72,321.08 821.51,340.81 823,337 784,306 784,287 831,290 864,306"],
+  ["New Guinea", 917, 326, 5, "968.63,338.81 902.83,374.32 868.72,321.08 873.64,303.64 909,295 965,330"],
+  ["Western Australia", 853, 367, 5, "821.51,340.81 868.72,321.08 902.83,374.32 897.31,398.91 895,396 829,400 807,378"],
+  ["Eastern Australia", 951, 389, 5, "897.31,398.91 902.83,374.32 968.63,338.81 986,381 955,422 918,425"],
 ];
 
 // Each undirected route is listed once, under its lower territory ID.
@@ -102,8 +78,8 @@ const routes: number[][] = [
 export const connections = routes.flatMap((neighbors, from) =>
   neighbors.map((to): [number, number] => [from, to]));
 
-export const territories = points.map(([name, x, y, region, island], id) => ({
-  id, name, x, y, region, island,
+export const territories = points.map(([name, x, y, region, shape, isIsland], id) => ({
+  id, name, x, y, region, shape, island: isIsland ? shape : undefined,
   adjacent: connections.flatMap(([a, b]) => a === id ? [b] : b === id ? [a] : []),
 }));
 

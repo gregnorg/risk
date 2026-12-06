@@ -52,6 +52,37 @@ test("classic islands, continent assignments, and intercontinental routes are pl
     ["Afghanistan", "China", "Siberia", "Ukraine"]);
 });
 
+test("land borders match playable routes and at most three territories meet at a corner", () => {
+  const edges = new Map<string, number[]>();
+  const corners = new Map<string, number>();
+  for (const { id, shape } of territories) {
+    const vertices = shape.split(" ");
+    assert.equal(new Set(vertices).size, vertices.length);
+    for (const [index, vertex] of vertices.entries()) {
+      corners.set(vertex, (corners.get(vertex) ?? 0) + 1);
+      assert.ok(corners.get(vertex)! <= 3, `Too many territories at ${vertex}`);
+      const edge = [vertex, vertices[(index + 1) % vertices.length]].sort().join(" ");
+      const owners = edges.get(edge) ?? [];
+      owners.push(id);
+      assert.ok(owners.length <= 2, `Too many territories along ${edge}`);
+      edges.set(edge, owners);
+    }
+  }
+
+  const landRoutes = connections.filter(([a, b]) => {
+    const first = territories[a];
+    const second = territories[b];
+    if (first.island || second.island) return false;
+    const regions = [first.region, second.region];
+    return first.region === second.region ||
+      (regions.includes(0) && regions.includes(1)) ||
+      (regions.includes(2) && regions.includes(4));
+  });
+  const sharedBorders = [...edges.values()].filter((owners) => owners.length === 2);
+  assert.deepEqual(new Set(sharedBorders.map((ids) => ids.join("-"))),
+    new Set(landRoutes.map((ids) => ids.join("-"))));
+});
+
 test("starting at the last moment gives a full hour and forfeits unused armies on timeout", () => {
   const game = setup();
   game.players[0].misses = 2;
