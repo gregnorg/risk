@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { SignOutLink } from "@/components/sign-out-link";
 import { HomeScreenOrientation, MyGamesLink } from "@/components/home-screen";
+import { turnPushKeys } from "@/lib/turn-push";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -24,7 +25,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <Link className="brand" href="/">WarTable</Link>
           <nav aria-label="Main">
             <Link href="/games/all">Public games</Link>
-            <MyGamesLink key={session?.user.id} signedIn={Boolean(session)} />
+            <MyGamesLink key={session?.session.id} signedIn={Boolean(session)}
+              pushKey={session ? turnPushKeys()?.publicKey : undefined} />
             {session ? <>
               {session.user.role?.split(",").includes("admin") && <Link href="/admin">Admin</Link>}
               <span>{session.user.username}</span>

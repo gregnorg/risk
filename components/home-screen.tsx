@@ -5,9 +5,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useHydrated } from "./use-hydrated";
 
+function installedOnApple() {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
 function installed() {
-  return window.matchMedia("(display-mode: standalone)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return window.matchMedia("(display-mode: standalone)").matches || installedOnApple();
 }
 
 async function setBadge(count: number) {
@@ -37,13 +40,42 @@ export function HomeScreenOrientation() {
     : null;
 }
 
-export function MyGamesLink({ signedIn }: { signedIn: boolean }) {
+export function MyGamesLink({ signedIn, pushKey }: { signedIn: boolean; pushKey?: string }) {
   const pathname = usePathname();
   const hydrated = useHydrated();
   const [count, setCount] = useState(0);
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
+  const [registration, setRegistration] = useState<ServiceWorkerRegistration>();
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
+  const [pushError, setPushError] = useState("");
   const supportsBadge = hydrated && installed() && typeof Notification !== "undefined" &&
     typeof navigator.setAppBadge === "function";
+
+  const supportsPush = supportsBadge && installedOnApple() && Boolean(pushKey) &&
+    "serviceWorker" in navigator && "PushManager" in window;
+
+  useEffect(() => {
+    if (!supportsPush || !signedIn) return;
+    const controller = new AbortController();
+    async function prepareNotifications() {
+      try {
+        await navigator.serviceWorker.register("/turn-worker.js");
+        const worker = await navigator.serviceWorker.ready;
+        const subscription = await worker.pushManager.getSubscription();
+        const response = await fetch("/api/turn-notifications", { signal: controller.signal });
+        if (!response.ok) throw new Error("Could not check turn notifications.");
+        const { enabled }: { enabled: boolean } = await response.json();
+        if (controller.signal.aborted) return;
+        setRegistration(worker);
+        setPushEnabled(enabled && Boolean(subscription));
+      } catch {
+        if (!controller.signal.aborted) setPushError("Turn notifications are unavailable. Reload to try again.");
+      }
+    }
+    void prepareNotifications();
+    return () => controller.abort();
+  }, [signedIn, supportsPush]);
 
   useEffect(() => {
     if (!signedIn) {
@@ -84,6 +116,34 @@ export function MyGamesLink({ signedIn }: { signedIn: boolean }) {
     };
   }, [pathname, signedIn, supportsBadge]);
 
+  async function enablePush() {
+    if (!registration || !pushKey || enrolling) return;
+    setEnrolling(true);
+    setPushError("");
+    try {
+      // Subscribe inside the tap handler so iOS can show its permission prompt.
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: pushKey,
+      });
+      const response = await fetch("/api/turn-notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(subscription.toJSON()),
+      });
+      if (!response.ok) throw new Error("Could not save turn notifications.");
+      setPushEnabled(true);
+    } catch {
+      setPushError(Notification.permission === "denied"
+        ? "Allow WarTable notifications in iPhone Settings."
+        : "Turn notifications couldn’t be enabled. Try again.");
+    } finally {
+      setEnrolling(false);
+      setPermission(Notification.permission);
+      window.dispatchEvent(new Event("wartable:turn-change"));
+    }
+  }
+
   async function enableBadge() {
     try {
       const result = await Notification.requestPermission();
@@ -100,7 +160,12 @@ export function MyGamesLink({ signedIn }: { signedIn: boolean }) {
       My games
       {count > 0 && <span className="turn-badge" aria-label={`${count} ${count === 1 ? "game" : "games"} awaiting your turn`}>{count}</span>}
     </Link>
-    {supportsBadge && permission === "default" &&
+    {supportsPush && !pushEnabled && permission !== "denied" && registration &&
+      <button type="button" className="signout-link" onClick={enablePush} disabled={enrolling}>
+        {enrolling ? "Enabling…" : "Enable turn notifications"}
+      </button>}
+    {pushError && <span role="status">{pushError}</span>}
+    {supportsBadge && (!supportsPush || Boolean(pushError)) && permission === "default" &&
       <button type="button" className="signout-link" onClick={enableBadge}>Enable Home Screen badge</button>}
   </>;
 }

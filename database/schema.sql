@@ -31,3 +31,12 @@ BEGIN
   END IF;
 END
 $$;
+
+CREATE TABLE IF NOT EXISTS turn_push_subscription (
+  endpoint text PRIMARY KEY,
+  session_id text NOT NULL UNIQUE REFERENCES "session"(id) ON DELETE CASCADE,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  last_count integer NOT NULL,
+  retry_at timestamptz NOT NULL DEFAULT now()
+);

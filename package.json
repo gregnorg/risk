@@ -16,7 +16,8 @@
     "pg": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "resend": "^6.20.0"
+    "resend": "^6.20.0",
+    "web-push": "3.6.7"
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
@@ -28,6 +29,7 @@
     "@types/pg": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
+    "@types/web-push": "3.6.4",
     "eslint": "^9.39.1",
     "eslint-config-next": "latest",
     "typescript": "^5.9.3"
