@@ -52,13 +52,14 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
         className={onSelect ? "map-cell" : undefined} onClick={onSelect ? () => onSelect(territory.id) : undefined} />;
     })}
     <g pointerEvents="none">
-      {connections.filter(([a, b]) => a !== 0 || territories[b].name !== "Chukotka").map(([a, b]) => {
+      {connections.map(([a, b]) => {
         const first = territories[a];
         const second = territories[b];
-        const linked = (source === a || source === b);
+        if (first.region === second.region || (a === 0 && second.name === "Chukotka")) return null;
+        const linked = source === a || source === b;
         return <line key={`${a}-${b}`} x1={first.x} y1={first.y} x2={second.x} y2={second.y}
           stroke={linked ? "#fff3d8" : "#dfdfc6"} strokeOpacity={linked ? ".9" : ".45"} strokeWidth={linked ? 2 : 1}
-          strokeDasharray={first.region === second.region ? undefined : "4 4"} />;
+          strokeDasharray="4 4" />;
       })}
       <path d="M101 85 L3 85 M997 78 L888 78" stroke="#dfdfc6" strokeOpacity=".68" strokeDasharray="4 4" />
     </g>
