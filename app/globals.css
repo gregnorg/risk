@@ -85,6 +85,10 @@ fieldset > p { margin: 0; }
 .hero-copy { isolation: isolate; z-index: 1; padding: clamp(1.5rem, 6vw, 6rem); }
 .hero h1 { font-size: clamp(3.6rem, 10vw, 8.2rem); line-height: .91; letter-spacing: -.055em; }
 .hero p { max-width: 23rem; color: #dbe3e1; font-size: 1.12rem; margin: 1.6rem 0; }
+.install-instructions {
+  flex-basis: 100%; max-width: 27rem; padding: .75rem 1rem; border: 1px solid var(--border);
+  border-radius: .3rem; background: var(--surface); color: var(--text);
+}
 .hero-map { position: absolute; width: min(86%, 80rem); right: -5%; top: 50%; transform: translateY(-48%) rotate(-5deg); opacity: .73; }
 .page-section { max-width: 64rem; margin: auto; padding: clamp(1.5rem, 5vw, 4rem) 1rem; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.2rem; }

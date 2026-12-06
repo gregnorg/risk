@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useHydrated } from "./use-hydrated";
 
 function installedOnApple() {
@@ -11,6 +11,74 @@ function installedOnApple() {
 
 function installed() {
   return window.matchMedia("(display-mode: standalone)").matches || installedOnApple();
+}
+
+type InstallPromptEvent = Event & {
+  prompt(): Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
+export function InstallAppButton() {
+  const hydrated = useHydrated();
+  const instructionsId = useId();
+  const [prompt, setPrompt] = useState<InstallPromptEvent>();
+  const [installing, setInstalling] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const [instructions, setInstructions] = useState("");
+
+  useEffect(() => {
+    function capturePrompt(event: Event) {
+      event.preventDefault();
+      setPrompt(event as InstallPromptEvent);
+    }
+    function finishInstall() {
+      setAccepted(true);
+      setPrompt(undefined);
+    }
+    window.addEventListener("beforeinstallprompt", capturePrompt);
+    window.addEventListener("appinstalled", finishInstall);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", capturePrompt);
+      window.removeEventListener("appinstalled", finishInstall);
+    };
+  }, []);
+
+  function showInstructions() {
+    const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    setInstructions(appleMobile
+      ? "In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add."
+      : "Open your browser menu and choose Install app or Add to Home Screen if available. In Safari on Mac, choose File → Add to Dock.");
+  }
+
+  async function install() {
+    if (!prompt) {
+      if (instructions) setInstructions("");
+      else showInstructions();
+      return;
+    }
+    setInstructions("");
+    setPrompt(undefined);
+    setInstalling(true);
+    try {
+      const { outcome } = await prompt.prompt();
+      if (outcome === "accepted") setAccepted(true);
+    } catch {
+      showInstructions();
+    } finally {
+      setInstalling(false);
+    }
+  }
+
+  if (!hydrated || accepted || installed()) return null;
+  return <>
+    <button type="button" className="button secondary" onClick={install} disabled={installing}
+      aria-expanded={prompt ? undefined : Boolean(instructions)} aria-controls={prompt ? undefined : instructionsId}>
+      Install app
+    </button>
+    <div id={instructionsId} className="install-instructions" role="status" hidden={!instructions}>
+      {instructions}
+    </div>
+  </>;
 }
 
 async function setBadge(count: number) {
