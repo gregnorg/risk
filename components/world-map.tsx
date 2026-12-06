@@ -3,10 +3,20 @@ import { regions, territories, waterCrossings } from "@/lib/world";
 
 export const playerColors = ["#f2b45d", "#54cfcc", "#eb827a", "#b7a1ff", "#a9d37d", "#f19bca"];
 
-const labelsAboveMarkers = new Set(["Northwest Territory", "Iceland", "Scandinavia", "Madagascar", "Afghanistan"]);
+const labelsAboveMarkers = new Set([
+  "Northwest Territory", "Iceland", "Scandinavia", "Ukraine", "Yakutsk", "Afghanistan",
+]);
 const sideLabels = new Map<string, { x: number; textAnchor: "start" | "end" }>([
-  ["Great Britain", { x: -16, textAnchor: "end" }],
-  ["Northern Europe", { x: 16, textAnchor: "start" }],
+  ["Alberta", { x: -15, textAnchor: "end" }],
+  ["Central America", { x: -15, textAnchor: "end" }],
+  ["Great Britain", { x: -15, textAnchor: "end" }],
+  ["Northern Europe", { x: 15, textAnchor: "start" }],
+  ["Madagascar", { x: 15, textAnchor: "start" }],
+  ["Japan", { x: 15, textAnchor: "start" }],
+]);
+const shortLabels = new Map([
+  ["Western United States", "Western U.S."],
+  ["Eastern United States", "Eastern U.S."],
 ]);
 
 const edges = new Map<string, number>();
@@ -55,10 +65,11 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
     {territories.map(({ id, x, y, name, region }) => {
       const holding = holdings?.[id];
       const color = holding?.owner == null ? regions[region].color : playerColors[holding.owner];
-      const labelLines = name.length > 13 ? name.replace(" ", "\n").split("\n") : [name];
+      const label = shortLabels.get(name) ?? name;
+      const labelLines = label.length > 13 ? label.replace(" ", "\n").split("\n") : [label];
       const sideLabel = sideLabels.get(name);
       const labelX = sideLabel?.x ?? 0;
-      const labelY = sideLabel ? 4 : labelsAboveMarkers.has(name) ? -17 - 11 * (labelLines.length - 1) : 23;
+      const labelY = sideLabel ? 4 : labelsAboveMarkers.has(name) ? -15 - 11 * (labelLines.length - 1) : 20;
       return <g key={id} className={onSelect ? "map-marker" : undefined} transform={`translate(${x} ${y})`}
         role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined}
         aria-label={`${name}${holding ? `, ${holding.armies} armies` : ""}`}
@@ -68,7 +79,7 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
           if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(id); }
         } : undefined}>
         <title>{holding ? `${name} · ${holding.armies} armies` : name}</title>
-        <circle r={holding ? 12 : 4} fill={color} stroke={source === id || target === id ? "#fff" : "#182b32"}
+        <circle r={holding ? 10 : 4} fill={color} stroke={source === id || target === id ? "#fff" : "#182b32"}
           strokeWidth={source === id || target === id ? 3 : 1.5} />
         {holding && <text textAnchor="middle" dominantBaseline="central">{holding.armies}</text>}
         <text className="map-territory-name" aria-hidden="true" textAnchor={sideLabel?.textAnchor ?? "middle"} y={labelY}>
