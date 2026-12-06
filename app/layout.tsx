@@ -21,6 +21,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <Link href="/games/all">Public games</Link>
             {session ? <>
               <Link href="/games">My games</Link>
+              {session.user.role?.split(",").includes("admin") && <Link href="/admin">Admin</Link>}
               <span>{session.user.username}</span>
               <SignOutLink />
             </> : <Link href="/login">Log in</Link>}

@@ -11,7 +11,23 @@ CREATE INDEX IF NOT EXISTS conquest_reminder ON conquest_game (reminder_at) WHER
 
 CREATE TABLE IF NOT EXISTS conquest_player (
   game_id uuid NOT NULL REFERENCES conquest_game(id),
-  user_id text NOT NULL REFERENCES "user"(id),
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
   PRIMARY KEY (game_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS conquest_player_user ON conquest_player (user_id);
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'conquest_player'::regclass
+      AND conname = 'conquest_player_user_id_fkey'
+      AND confdeltype <> 'c'
+  ) THEN
+    ALTER TABLE conquest_player
+      DROP CONSTRAINT conquest_player_user_id_fkey,
+      ADD CONSTRAINT conquest_player_user_id_fkey
+        FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE;
+  END IF;
+END
+$$;
