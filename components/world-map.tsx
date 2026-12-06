@@ -4,6 +4,12 @@ import { connections, continentBorders, landmasses, regions, territories } from 
 export const playerColors = ["#f2b45d", "#54cfcc", "#eb827a", "#b7a1ff", "#a9d37d", "#f19bca"];
 type Point = [number, number];
 
+const labelsAboveMarkers = new Set(["Northwest Territory", "Iceland", "Scandinavia", "Madagascar", "Afghanistan"]);
+const sideLabels = new Map<string, { x: number; textAnchor: "start" | "end" }>([
+  ["Great Britain", { x: -16, textAnchor: "end" }],
+  ["Northern Europe", { x: 16, textAnchor: "start" }],
+]);
+
 // Routes whose territory polygons do not share a border on this drawing.
 const dashedRoutes = new Set([
   "1-2", "2-5", "3-5", "4-5", "5-13", "10-19",
@@ -77,6 +83,10 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
     {territories.map(({ id, x, y, name, region }) => {
       const holding = holdings?.[id];
       const color = holding?.owner == null ? regions[region].color : playerColors[holding.owner];
+      const labelLines = name.length > 13 ? name.replace(" ", "\n").split("\n") : [name];
+      const sideLabel = sideLabels.get(name);
+      const labelX = sideLabel?.x ?? 0;
+      const labelY = sideLabel ? 4 : labelsAboveMarkers.has(name) ? -17 - 11 * (labelLines.length - 1) : 23;
       return <g key={id} className={onSelect ? "map-marker" : undefined} transform={`translate(${x} ${y})`}
         role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined}
         aria-label={`${name}${holding ? `, ${holding.armies} armies` : ""}`}
@@ -89,6 +99,9 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
         <circle r={holding ? 12 : 4} fill={color} stroke={source === id || target === id ? "#fff" : "#182b32"}
           strokeWidth={source === id || target === id ? 3 : 1.5} />
         {holding && <text textAnchor="middle" dominantBaseline="central">{holding.armies}</text>}
+        <text className="map-territory-name" aria-hidden="true" textAnchor={sideLabel?.textAnchor ?? "middle"} y={labelY}>
+          {labelLines.map((line, index) => <tspan key={line} x={labelX} dy={index === 0 ? 0 : 11}>{line}</tspan>)}
+        </text>
       </g>;
     })}
   </svg>;
