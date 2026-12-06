@@ -61,6 +61,15 @@ fieldset > p { margin: 0; }
 .auth-panel h1 { font-size: 2.3rem; }
 .auth-panel p, .game-phase, .empty { color: var(--muted); }
 .auth-panel form, .stack { display: grid; gap: .85rem; }
+.admin-panel { width: min(66rem, calc(100% - 2rem)); }
+.admin-table-scroll { overflow-x: auto; }
+.admin-table { width: 100%; min-width: 39rem; border-collapse: collapse; }
+.admin-table th, .admin-table td {
+  padding: .8rem .65rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top;
+}
+.admin-table details { max-width: 16rem; }
+.admin-table summary { cursor: pointer; }
+.admin-table form p { margin-bottom: 0; }
 .password-group { display: grid; gap: .4rem; }
 .password-field { display: flex; gap: .35rem; }
 .password-toggle { color: var(--text); background: var(--raised); border-color: var(--border); }
