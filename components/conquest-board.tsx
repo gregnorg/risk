@@ -33,7 +33,6 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
   const participant = game.seat >= 0;
   const title = game.phase === "finished" ? game.winner === null ? "Game ended" : `${game.players[game.winner].name} conquered the world`
     : myTurn ? "Your turn" : `${game.players[game.turn].name}’s turn`;
-  const deployAmount = Math.min(count, game.troops);
   const maxSource = (game.board[source]?.armies ?? 1) - 1;
   const occupation = game.occupation;
   const occupationMax = occupation ? game.board[occupation.from].armies - 1 : 0;
@@ -164,7 +163,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
             {requiredTrade && <p>Trade in a set before continuing.</p>}
             {!requiredTrade && <form className="stack" onSubmit={(event) => {
               event.preventDefault();
-              void submit({ type: "deploy", to: target, count: deployAmount });
+              void submit({ type: "deploy", to: target, count: Number(new FormData(event.currentTarget).get("armies")) });
             }}>
               <label>Territory
                 <select aria-label="Territory" value={game.board[target]?.owner === game.seat ? target : -1} onChange={(event) => setTarget(Number(event.target.value))}>
@@ -174,10 +173,16 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
                 </select>
               </label>
               {game.troops > 0 && <>
-                <label>Armies<input type="number" min="1" max={game.troops} required value={deployAmount}
-                  onChange={(event) => setCount(Number(event.target.value))} /></label>
+                <label>Armies
+                  <select key={game.troops} name="armies" defaultValue={game.troops} required>
+                    {Array.from({ length: game.troops }, (_, index) => {
+                      const armies = index + 1;
+                      return <option key={armies} value={armies}>{armies}</option>;
+                    })}
+                  </select>
+                </label>
                 <div className="actions">
-                  <button disabled={game.board[target]?.owner !== game.seat || deployAmount < 1}>Deploy</button>
+                  <button disabled={game.board[target]?.owner !== game.seat}>Deploy</button>
                   <button type="button" className="secondary" disabled={game.board[target]?.owner !== game.seat}
                     onClick={() => void submit({ type: "deploy", to: target, count: game.troops })}>Deploy all</button>
                 </div>
