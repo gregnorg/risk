@@ -4,13 +4,19 @@ import { connections, continentBorders, landmasses, regions, territories } from 
 export const playerColors = ["#f2b45d", "#54cfcc", "#eb827a", "#b7a1ff", "#a9d37d", "#f19bca"];
 type Point = [number, number];
 
-// Playable connections that cross a continent border on the same landmass.
-const landBorderConnections = new Set(["8-9", "18-29", "25-29"]);
+// Routes whose territory polygons do not share a border on this drawing.
+const dashedRoutes = new Set([
+  "1-2", "2-5", "3-5", "4-5", "5-13", "10-19",
+  "13-15", "13-17", "14-17", "14-19", "15-17", "16-17", "18-19", "18-20",
+  "19-23", "20-30", "21-23", "21-24", "23-30", "29-31", "30-31",
+  "26-33", "26-34", "28-32", "28-35", "25-33", "34-35", "37-38",
+]);
 
 const cells = territories.map((site) => {
+  if (site.island) return site.island;
   let shape: Point[] = [[0, 0], [1000, 0], [1000, 450], [0, 450]];
   for (const neighbor of territories) {
-    if (neighbor.id === site.id || neighbor.region !== site.region) continue;
+    if (neighbor.id === site.id || neighbor.region !== site.region || neighbor.island) continue;
     const distance = ([x, y]: Point) =>
       (x - site.x) ** 2 + (y - site.y) ** 2 - (x - neighbor.x) ** 2 - (y - neighbor.y) ** 2;
     const clipped: Point[] = [];
@@ -48,25 +54,27 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
     </defs>
     <rect width="1000" height="450" fill={`url(#${clip}-grid)`} />
     {territories.map((territory) => {
-      return <polygon key={territory.id} points={cells[territory.id]} clipPath={`url(#${clip}-${territory.region})`}
+      return <polygon key={territory.id} points={cells[territory.id]}
+        clipPath={territory.island ? undefined : `url(#${clip}-${territory.region})`}
         fill={regions[territory.region].color} fillOpacity=".54" stroke="#142a32" strokeWidth="1.5"
         className={onSelect ? "map-cell" : undefined} onClick={onSelect ? () => onSelect(territory.id) : undefined} />;
     })}
     <g pointerEvents="none">
       {landmasses.map((shape) => <polygon key={shape} points={shape} fill="none" stroke="#92a6a8" strokeOpacity=".7" strokeWidth="2" />)}
+      {territories.filter((territory) => territory.island).map(({ id, island }) =>
+        <polygon key={id} points={island} fill="none" stroke="#92a6a8" strokeOpacity=".7" strokeWidth="2" />)}
       {continentBorders.map((border) => <polyline key={border} points={border} fill="none" stroke="#142a32" strokeWidth="1.5" />)}
-      {connections.map(([a, b]) => {
+      {connections.filter(([a, b]) => dashedRoutes.has(`${a}-${b}`)).map(([a, b]) => {
         const first = territories[a];
         const second = territories[b];
-        if (first.region === second.region || landBorderConnections.has(`${a}-${b}`) || (a === 0 && second.name === "Chukotka")) return null;
         const linked = source === a || source === b;
-        return <line key={`${a}-${b}`} x1={first.marker[0]} y1={first.marker[1]} x2={second.marker[0]} y2={second.marker[1]}
+        return <line key={`${a}-${b}`} x1={first.x} y1={first.y} x2={second.x} y2={second.y}
           stroke={linked ? "#fff3d8" : "#dfdfc6"} strokeOpacity={linked ? ".9" : ".45"} strokeWidth={linked ? 2 : 1}
           strokeDasharray="4 4" />;
       })}
       <path d="M101 85 L3 85 M997 78 L888 78" stroke="#dfdfc6" strokeOpacity=".68" strokeDasharray="4 4" />
     </g>
-    {territories.map(({ id, marker: [x, y], name, region }) => {
+    {territories.map(({ id, x, y, name, region }) => {
       const holding = holdings?.[id];
       const color = holding?.owner == null ? regions[region].color : playerColors[holding.owner];
       return <g key={id} className={onSelect ? "map-marker" : undefined} transform={`translate(${x} ${y})`}

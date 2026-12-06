@@ -9,6 +9,7 @@ const setup = () => newGame(users.slice(0, 2), 0);
 
 test("a connected 42-territory board has the agreed region sizes and even allocations", () => {
   assert.deepEqual(regions.map((_, id) => territories.filter((t) => t.region === id).length), [9, 4, 7, 6, 12, 4]);
+  assert.equal(connections.length, 83);
   assert.equal(new Set(connections.map(([a, b]) => [Math.min(a, b), Math.max(a, b)].join("-"))).size, connections.length);
   const visited = new Set([0]);
   for (const id of visited) for (const neighbor of territories[id].adjacent) visited.add(neighbor);
@@ -23,14 +24,32 @@ test("a connected 42-territory board has the agreed region sizes and even alloca
   }
 });
 
-test("the Atlantic and Australian attack routes use the classic board connections", () => {
+test("classic islands, continent assignments, and intercontinental routes are playable", () => {
   const atlanticRoutes = connections.filter(([a, b]) =>
     regions[territories[a].region].name === "Southern America" && regions[territories[b].region].name === "Africa");
   const australiaRoutes = connections.filter(([a, b]) =>
     territories[a].region !== territories[b].region &&
     [a, b].some((id) => regions[territories[id].region].name === "Oceania"));
-  assert.deepEqual(atlanticRoutes.map((route) => route.map((id) => territories[id].name)), [["Amazon", "Maghreb"]]);
-  assert.deepEqual(australiaRoutes.map((route) => route.map((id) => territories[id].name)), [["Indochina", "Sundaland"]]);
+  assert.deepEqual(atlanticRoutes.map((route) => route.map((id) => territories[id].name)), [["Brazil", "North Africa"]]);
+  assert.deepEqual(australiaRoutes.map((route) => route.map((id) => territories[id].name)), [["Siam", "Indonesia"]]);
+
+  const greenland = territories[5];
+  assert.equal(greenland.name, "Greenland");
+  assert.ok(greenland.island);
+  assert.deepEqual(greenland.adjacent.map((id) => territories[id].name).sort(),
+    ["Iceland", "Northwest Territory", "Ontario", "Quebec"]);
+
+  const britain = territories[17];
+  assert.equal(britain.name, "Great Britain");
+  assert.ok(britain.island);
+  assert.deepEqual(britain.adjacent.map((id) => territories[id].name).sort(),
+    ["Iceland", "Northern Europe", "Scandinavia", "Western Europe"]);
+
+  const ural = territories[25];
+  assert.equal(ural.name, "Ural");
+  assert.equal(regions[ural.region].name, "Asia");
+  assert.deepEqual(ural.adjacent.map((id) => territories[id].name).sort(),
+    ["Afghanistan", "China", "Siberia", "Ukraine"]);
 });
 
 test("starting at the last moment gives a full hour and forfeits unused armies on timeout", () => {
