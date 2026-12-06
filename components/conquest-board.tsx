@@ -35,6 +35,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
     : myTurn ? "Your turn" : `${game.players[game.turn].name}’s turn`;
   const deployAmount = Math.min(count, game.troops);
   const maxSource = (game.board[source]?.armies ?? 1) - 1;
+  const occupationMax = game.occupation ? game.board[game.occupation.from].armies - 1 : undefined;
   const requiredTrade = game.hand.length >= 5;
   const territoryBonusChoices = cards.filter((card) => game.board[card]?.owner === game.seat);
   const diceLimit = Math.min(3, Math.max(1, maxSource));
@@ -149,7 +150,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
           }}>
             <label>Move into {territories[game.occupation.to].name}
               <input key={`${game.occupation.from}-${game.occupation.to}`} type="number" name="armies" min={game.occupation.minimum}
-                max={game.board[game.occupation.from].armies - 1} defaultValue={game.occupation.minimum} required />
+                max={occupationMax} defaultValue={occupationMax} required />
             </label>
             <button>Move armies</button>
           </form>}
