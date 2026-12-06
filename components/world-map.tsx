@@ -1,8 +1,11 @@
 import { useId } from "react";
-import { connections, regions, territories } from "@/lib/world";
+import { connections, continentBorders, landmasses, regions, territories } from "@/lib/world";
 
 export const playerColors = ["#f2b45d", "#54cfcc", "#eb827a", "#b7a1ff", "#a9d37d", "#f19bca"];
 type Point = [number, number];
+
+// Playable connections that cross a continent border on the same landmass.
+const landBorderConnections = new Set(["8-9", "18-29", "25-29"]);
 
 const cells = territories.map((site) => {
   let shape: Point[] = [[0, 0], [1000, 0], [1000, 450], [0, 450]];
@@ -44,26 +47,26 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
       </pattern>
     </defs>
     <rect width="1000" height="450" fill={`url(#${clip}-grid)`} />
-    {regions.map((region, id) => <polygon key={region.name} points={region.shape} fill={region.color} fillOpacity=".24"
-      stroke={region.color} strokeOpacity=".65" strokeWidth="2" data-region={id} />)}
     {territories.map((territory) => {
       return <polygon key={territory.id} points={cells[territory.id]} clipPath={`url(#${clip}-${territory.region})`}
-        fill={regions[territory.region].color} fillOpacity=".40" stroke="#142a32" strokeWidth="1.5"
+        fill={regions[territory.region].color} fillOpacity=".54" stroke="#142a32" strokeWidth="1.5"
         className={onSelect ? "map-cell" : undefined} onClick={onSelect ? () => onSelect(territory.id) : undefined} />;
     })}
     <g pointerEvents="none">
+      {landmasses.map((shape) => <polygon key={shape} points={shape} fill="none" stroke="#92a6a8" strokeOpacity=".7" strokeWidth="2" />)}
+      {continentBorders.map((border) => <polyline key={border} points={border} fill="none" stroke="#142a32" strokeWidth="1.5" />)}
       {connections.map(([a, b]) => {
         const first = territories[a];
         const second = territories[b];
-        if (first.region === second.region || (a === 0 && second.name === "Chukotka")) return null;
+        if (first.region === second.region || landBorderConnections.has(`${a}-${b}`) || (a === 0 && second.name === "Chukotka")) return null;
         const linked = source === a || source === b;
-        return <line key={`${a}-${b}`} x1={first.x} y1={first.y} x2={second.x} y2={second.y}
+        return <line key={`${a}-${b}`} x1={first.marker[0]} y1={first.marker[1]} x2={second.marker[0]} y2={second.marker[1]}
           stroke={linked ? "#fff3d8" : "#dfdfc6"} strokeOpacity={linked ? ".9" : ".45"} strokeWidth={linked ? 2 : 1}
           strokeDasharray="4 4" />;
       })}
       <path d="M101 85 L3 85 M997 78 L888 78" stroke="#dfdfc6" strokeOpacity=".68" strokeDasharray="4 4" />
     </g>
-    {territories.map(({ id, x, y, name, region }) => {
+    {territories.map(({ id, marker: [x, y], name, region }) => {
       const holding = holdings?.[id];
       const color = holding?.owner == null ? regions[region].color : playerColors[holding.owner];
       return <g key={id} className={onSelect ? "map-marker" : undefined} transform={`translate(${x} ${y})`}
