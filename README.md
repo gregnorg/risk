@@ -12,7 +12,15 @@ Compose provisions PostgreSQL and runs a one-shot initialization service before 
 
 Set `PUBLIC_SITE_URL` to the site's public HTTPS origin behind a reverse proxy. The inbound port defaults to loopback. Configure `RESEND_API_KEY` and `RESEND_FROM_EMAIL` with a verified sender to deliver turn reminders and password resets. Timers continue to run when no one has the site open.
 
-To deploy an update, run `docker compose up --build --detach --wait` from the production checkout. Compose builds the image, recreates services as needed, and waits for the health checks. The database volume persists across updates. The reverse proxy or tunnel points to the configured local port.
+To deploy an update, run `docker compose up --build --detach --wait` from the production checkout. Compose builds the image, recreates services as needed, and waits for the health checks. The database volume persists across updates.
+
+## Cloudflare Tunnel
+
+1. In Cloudflare, create a remotely managed tunnel and add a published application route for `risk.shoveactually.com` with service URL `http://app:3000`. The connector reaches the app by its Compose service name on the shared Docker network.
+2. In the production checkout's `.env`, set `PUBLIC_SITE_URL=https://risk.shoveactually.com`, `COMPOSE_PROFILES=tunnel`, and `CLOUDFLARE_TUNNEL_TOKEN` to the token from Cloudflare. Keep the token in the local `.env` file.
+3. Run the standard Compose deployment command above. Check that Cloudflare shows the connector as healthy, then open `https://risk.shoveactually.com` and test sign-in.
+
+The tunnel uses outbound connections. The host port can stay on its default loopback binding. If an existing host-native connector uses the same tunnel, use a dedicated tunnel for the Compose connector or take the host-native connector out of service when switching the route to `http://app:3000`.
 
 ## Rules
 
