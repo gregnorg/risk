@@ -134,6 +134,13 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
     setBonus(next.find((card) => game.board[card]?.owner === game.seat) ?? -1);
   }
 
+  const timer = game.phase !== "finished" && (
+    <div className="timer" title={new Date(game.deadline).toISOString()}>
+      <span>{game.phase === "waiting" ? "Start within" : "Time remaining"}</span>
+      <strong>{now === null ? "…" : remaining(game.deadline, now)}</strong>
+    </div>
+  );
+
   return <section className="game-shell">
     <div className="game-columns">
       <div>
@@ -149,10 +156,6 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
 
         <div className="section-heading">
           <div><h1>{title}</h1><p className="game-phase">{stages[game.phase]}</p></div>
-          {game.phase !== "finished" && <div className="timer" title={new Date(game.deadline).toISOString()}>
-            <span>{game.phase === "waiting" ? "Start within" : "Time remaining"}</span>
-            <strong>{now === null ? "…" : remaining(game.deadline, now)}</strong>
-          </div>}
         </div>
 
         <ul className="player-list" aria-label="Players">{game.players.map((player, index) => (
@@ -166,12 +169,16 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
 
       <aside className="panel turn-panel">
         <h2>{myTurn ? "Turn controls" : "Game status"}</h2>
+        {(!myTurn || game.phase !== "waiting") && timer}
         {!myTurn && <p>{game.phase === "finished" ? title : participant ? "Actions unlock on your turn." : "Watching live."}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {myTurn && <fieldset disabled={pending || (now !== null && now >= game.deadline)}>
-          {game.phase === "waiting" && <button onClick={() => {
-            setSource(-1); setTarget(-1); void submit({ type: "start" });
-          }}>Start turn</button>}
+          {game.phase === "waiting" && <div className="actions start-turn">
+            <button onClick={() => {
+              setSource(-1); setTarget(-1); void submit({ type: "start" });
+            }}>Start turn</button>
+            {timer}
+          </div>}
           {occupation && <form className="stack" onSubmit={(event) => {
             event.preventDefault();
             void submit({ type: "occupy", count: Number(new FormData(event.currentTarget).get("armies")) });

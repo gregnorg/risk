@@ -102,7 +102,9 @@ fieldset > p { margin: 0; }
 .game-list span, .player-list li > span:last-child { color: var(--muted); }
 .game-shell { padding: clamp(1rem, 3vw, 3rem); max-width: 105rem; margin: auto; }
 .game-phase { margin: .4rem 0 0; }
-.timer { display: grid; gap: .2rem; min-width: 8rem; text-align: right; color: var(--muted); }
+.start-turn { align-items: center; }
+.timer { display: grid; gap: .2rem; color: var(--muted); }
+.turn-panel > .timer { margin-bottom: .8rem; }
 .timer strong { color: var(--gold); font-size: 1.45rem; font-variant-numeric: tabular-nums; }
 .player-list, .region-list { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: 1rem; }
 .player-list li { display: flex; align-items: center; gap: .5rem; border: 1px solid var(--border); padding: .55rem .7rem; border-radius: .35rem; }
