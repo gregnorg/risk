@@ -88,7 +88,10 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
         }
       }
       if (result.error) setError(result.error);
-      else if (move.type === "deploy" && "game" in result && result.game.phase === "attack") setTarget(-1);
+      else if (move.type === "occupy" && occupation && "game" in result && result.game.phase !== "finished") {
+        if (result.game.board[occupation.to].armies > 1) setSource(occupation.to);
+        setTarget(-1);
+      } else if (move.type === "deploy" && "game" in result && result.game.phase === "attack") setTarget(-1);
       else if (move.type === "trade") { setCards([]); setBonus(-1); }
     } catch {
       setError("The action could not be confirmed. Check the board before retrying.");
