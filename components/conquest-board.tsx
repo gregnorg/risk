@@ -20,8 +20,8 @@ function remaining(deadline: number, now: number) {
 export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }) {
   const [snapshot, setSnapshot] = useState(initial);
   const [now, setNow] = useState<number | null>(null);
-  const [source, setSource] = useState(-1);
-  const [target, setTarget] = useState(-1);
+  const [selectedSource, setSource] = useState(-1);
+  const [selectedTarget, setTarget] = useState(-1);
   const [dice, setDice] = useState(3);
   const [cards, setCards] = useState<number[]>([]);
   const [bonus, setBonus] = useState(-1);
@@ -32,6 +32,18 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
   const participant = game.seat >= 0;
   const title = game.phase === "finished" ? game.winner === null ? "Game ended" : `${game.players[game.winner].name} conquered the world`
     : myTurn ? "Your turn" : `${game.players[game.turn].name}’s turn`;
+  const attacking = myTurn && game.phase === "attack";
+  const sourceOptions = territories.filter(({ id }) => game.board[id].owner === game.seat && game.board[id].armies > 1);
+  const isEnemy = (id: number) => game.board[id].owner !== game.seat;
+  const source = attacking && !sourceOptions.some(({ id }) => id === selectedSource)
+    ? sourceOptions.find(({ adjacent }) => adjacent.some(isEnemy))?.id ?? sourceOptions[0]?.id ?? -1
+    : selectedSource;
+  const targetOptions = territories.filter(({ id }) => attacking
+    ? territories[source]?.adjacent.includes(id) && isEnemy(id)
+    : game.phase === "fortify" && friendlyPath(game, source, id));
+  const target = attacking && !targetOptions.some(({ id }) => id === selectedTarget)
+    ? targetOptions[0]?.id ?? -1
+    : selectedTarget;
   const maxSource = (game.board[source]?.armies ?? 1) - 1;
   const occupation = game.occupation;
   const occupationMax = occupation ? game.board[occupation.from].armies - 1 : 0;
@@ -39,8 +51,6 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
   const territoryBonusChoices = cards.filter((card) => game.board[card]?.owner === game.seat);
   const diceLimit = Math.min(3, Math.max(1, maxSource));
   const connectedFortification = friendlyPath(game, source, target);
-  const connectedAttack = source >= 0 && target >= 0 && territories[source].adjacent.includes(target) &&
-    game.board[source].owner === game.seat && game.board[target].owner !== game.seat;
   const holdingLabel = (index: number) => {
     const { owner, armies } = game.board[index];
     return `${territories[index].name} · ${owner === null ? "Neutral" : game.players[owner].name} · ${armies}`;
@@ -103,7 +113,14 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
   function chooseTerritory(id: number) {
     if (game.phase === "deploy") {
       setTarget(id);
-    } else if (game.board[id].owner === game.seat && (source < 0 || game.phase === "attack" || target >= 0 || id === source)) {
+    } else if (attacking) {
+      if (sourceOptions.some((option) => option.id === id)) {
+        setSource(id);
+        setTarget(-1);
+      } else if (targetOptions.some((option) => option.id === id)) {
+        setTarget(id);
+      }
+    } else if (game.board[id].owner === game.seat && (source < 0 || target >= 0 || id === source)) {
       setSource(id);
       setTarget(-1);
     } else {
@@ -201,17 +218,15 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
               <select aria-label="From" value={game.board[source]?.owner === game.seat ? source : -1} onChange={(event) => {
                 setSource(Number(event.target.value)); setTarget(-1);
               }}>
-                <option value={-1}>Select territory</option>
-                {territories.filter(({ id }) => game.board[id].owner === game.seat && game.board[id].armies > 1).map(({ id, name }) =>
+                {(!attacking || sourceOptions.length === 0) && <option value={-1}>{attacking ? "" : "Select territory"}</option>}
+                {sourceOptions.map(({ id, name }) =>
                   <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
             <label>To
               <select aria-label="To" value={target} onChange={(event) => setTarget(Number(event.target.value))}>
-                <option value={-1}>Select territory</option>
-                {territories.filter(({ id }) => game.phase === "attack"
-                  ? source >= 0 && territories[source].adjacent.includes(id) && game.board[id].owner !== game.seat
-                  : friendlyPath(game, source, id)).map(({ id, name }) =>
+                {(!attacking || targetOptions.length === 0) && <option value={-1}>{attacking ? "" : "Select territory"}</option>}
+                {targetOptions.map(({ id, name }) =>
                   <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
@@ -222,8 +237,8 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
                 </select>
               </label>
               <div className="actions">
-                <button disabled={!connectedAttack || maxSource < 1} onClick={() => void submit({ type: "attack", from: source, to: target, dice: Math.min(dice, diceLimit), auto: false })}>Attack</button>
-                <button disabled={!connectedAttack || maxSource < 3} className="secondary"
+                <button disabled={target < 0 || maxSource < 1} onClick={() => void submit({ type: "attack", from: source, to: target, dice: Math.min(dice, diceLimit), auto: false })}>Attack</button>
+                <button disabled={target < 0 || maxSource < 3} className="secondary"
                   onClick={() => void submit({ type: "attack", from: source, to: target, dice: 3, auto: true })}>Auto attack</button>
               </div>
               <button className="secondary" onClick={() => {
