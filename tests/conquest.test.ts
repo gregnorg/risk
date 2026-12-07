@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { advanceExpired, gameView, newGame, play, reinforcement, tradeValue, validSet } from "../lib/conquest.ts";
+import { advanceCompletedDeployment, advanceExpired, gameView, newGame, play, reinforcement, tradeValue, validSet } from "../lib/conquest.ts";
 import { connections, regions, territories, waterCrossings } from "../lib/world.ts";
 
 const hour = 3_600_000;
@@ -113,6 +113,27 @@ test("starting at the last moment gives a full hour and forfeits unused armies o
   assert.equal(game.deadline, startedAt + 49 * hour);
 });
 
+test("deploying the last available army immediately opens the attack phase", () => {
+  const game = setup();
+  const player = game.players[0];
+  const to = game.board.findIndex(({ owner }) => owner === 0);
+  play(game, player.id, { type: "start" }, 0);
+  play(game, player.id, { type: "deploy", to, count: 1 }, 0);
+  assert.equal(game.phase, "deploy");
+  play(game, player.id, { type: "deploy", to, count: game.troops }, 0);
+  assert.equal(game.troops, 0);
+  assert.equal(game.phase, "attack");
+  assert.match(game.log.at(-1)!, /finished deploying/);
+});
+
+test("saved games with no armies left to deploy can advance once", () => {
+  const game = setup();
+  game.phase = "deploy";
+  assert.equal(advanceCompletedDeployment(game), true);
+  assert.equal(game.phase, "attack");
+  assert.equal(advanceCompletedDeployment(game), false);
+});
+
 test("misses deploy armies, then neutralize holdings and discard the hand on the third consecutive miss", () => {
   const game = setup();
   const original = game.board.flatMap(({ owner }, id) => owner === 0 ? [id] : []);
@@ -199,6 +220,7 @@ test("auto attack stops at capture, then elimination forces a trade before furth
   assert.deepEqual(game.players[0].cards, [0, 1, 2, 3, 4]);
   play(game, game.players[0].id, { type: "occupy", count: 3 }, 0);
   assert.equal(game.board[to].armies, 3);
+  assert.equal(advanceCompletedDeployment(game), false);
   assert.throws(() => play(game, game.players[0].id, { type: "done-deploying" }, 0), /trade/i);
 });
 

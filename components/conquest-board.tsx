@@ -88,6 +88,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
         }
       }
       if (result.error) setError(result.error);
+      else if (move.type === "deploy" && "game" in result && result.game.phase === "attack") setTarget(-1);
       else if (move.type === "trade") { setCards([]); setBonus(-1); }
     } catch {
       setError("The action could not be confirmed. Check the board before retrying.");
@@ -190,7 +191,6 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
                 </label>
                 <button disabled={game.board[target]?.owner !== game.seat}>Deploy</button>
               </>}
-              <button type="button" className="secondary" disabled={game.troops > 0} onClick={() => void submit({ type: "done-deploying" })}>Start attacking</button>
             </form>}
           </>}
           {!game.occupation && (game.phase === "attack" || game.phase === "fortify") && <div className="stack">

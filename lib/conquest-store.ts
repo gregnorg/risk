@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { Resend } from "resend";
-import { advanceExpired, gameView, MoveError, newGame, play, type Game, type Move } from "./conquest.ts";
+import { advanceCompletedDeployment, advanceExpired, gameView, MoveError, newGame, play, type Game, type Move } from "./conquest.ts";
 import { pool } from "./db.ts";
 import { withTransaction } from "./transaction.ts";
 
@@ -56,7 +56,7 @@ async function withGame<T>(id: string, operation: (client: PoolClient, row: Row)
 
 export async function readGame(id: string, userId?: string) {
   return withGame(id, async (client, row) => {
-    if (advanceExpired(row.state, Date.now())) await save(client, row);
+    if (advanceExpired(row.state, Date.now()) || advanceCompletedDeployment(row.state)) await save(client, row);
     return { game: gameView(row.state, userId), revision: row.revision };
   });
 }
@@ -64,7 +64,7 @@ export async function readGame(id: string, userId?: string) {
 export async function submitMove(id: string, userId: string, revision: number, move: Move) {
   return withGame(id, async (client, row) => {
     const now = Date.now();
-    if (advanceExpired(row.state, now)) await save(client, row);
+    if (advanceExpired(row.state, now) || advanceCompletedDeployment(row.state)) await save(client, row);
     let error: string | undefined;
     if (revision !== row.revision) error = "The game changed. Review the board before trying again.";
     else {

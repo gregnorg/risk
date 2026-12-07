@@ -165,6 +165,14 @@ export function advanceExpired(game: Game, now: number) {
   return true;
 }
 
+export function advanceCompletedDeployment(game: Game) {
+  const player = game.players[game.turn];
+  if (game.phase !== "deploy" || game.troops !== 0 || game.occupation || player.cards.length >= 5) return false;
+  game.phase = "attack";
+  game.log.push(`${player.name} finished deploying.`);
+  return true;
+}
+
 export function play(game: Game, userId: string, move: Move, now: number) {
   const player = game.players[game.turn];
   requireMove(game.phase !== "finished" && game.deadline > now && player.id === userId, "You cannot act on this turn.");
@@ -203,8 +211,6 @@ export function play(game: Game, userId: string, move: Move, now: number) {
       break;
     case "done-deploying":
       requireMove(game.phase === "deploy" && !game.troops, "Deploy your available armies first.");
-      game.phase = "attack";
-      game.log.push(`${player.name} finished deploying.`);
       break;
     case "attack": {
       const source = game.board[move.from];
@@ -264,6 +270,7 @@ export function play(game: Game, userId: string, move: Move, now: number) {
       finishTurn(game, now);
       break;
   }
+  advanceCompletedDeployment(game);
 }
 
 export function gameView(game: Game, userId: string | undefined) {
