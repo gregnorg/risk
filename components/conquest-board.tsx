@@ -179,8 +179,8 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
               <label>Territory
                 <select aria-label="Territory" value={game.board[target]?.owner === game.seat ? target : -1} onChange={(event) => setTarget(Number(event.target.value))}>
                   <option value={-1}>Select territory</option>
-                  {territories.filter(({ id }) => game.board[id].owner === game.seat).map(({ id }) =>
-                    <option key={id} value={id}>{holdingLabel(id)}</option>)}
+                  {territories.filter(({ id }) => game.board[id].owner === game.seat).map(({ id, name }) =>
+                    <option key={id} value={id}>{name}</option>)}
                 </select>
               </label>
               {game.troops > 0 && <>
@@ -202,8 +202,8 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
                 setSource(Number(event.target.value)); setTarget(-1);
               }}>
                 <option value={-1}>Select territory</option>
-                {territories.filter(({ id }) => game.board[id].owner === game.seat && game.board[id].armies > 1).map(({ id }) =>
-                  <option key={id} value={id}>{holdingLabel(id)}</option>)}
+                {territories.filter(({ id }) => game.board[id].owner === game.seat && game.board[id].armies > 1).map(({ id, name }) =>
+                  <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
             <label>To
@@ -211,8 +211,8 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
                 <option value={-1}>Select territory</option>
                 {territories.filter(({ id }) => game.phase === "attack"
                   ? source >= 0 && territories[source].adjacent.includes(id) && game.board[id].owner !== game.seat
-                  : friendlyPath(game, source, id)).map(({ id }) =>
-                  <option key={id} value={id}>{holdingLabel(id)}</option>)}
+                  : friendlyPath(game, source, id)).map(({ id, name }) =>
+                  <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
             {game.phase === "attack" ? <>
