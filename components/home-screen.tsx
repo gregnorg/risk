@@ -106,6 +106,7 @@ export function HomeScreenOrientation() {
 
 export function MyGamesLink({ signedIn, pushKey }: { signedIn: boolean; pushKey?: string }) {
   const pathname = usePathname();
+  const onHomePage = pathname === "/";
   const hydrated = useHydrated();
   const [count, setCount] = useState(0);
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
@@ -224,11 +225,11 @@ export function MyGamesLink({ signedIn, pushKey }: { signedIn: boolean; pushKey?
       My games
       {count > 0 && <span className="turn-badge" aria-label={`${count} ${count === 1 ? "game" : "games"} awaiting your turn`}>{count}</span>}
     </Link>
-    {supportsPush && !pushEnabled && permission !== "denied" && registration &&
+    {onHomePage && supportsPush && !pushEnabled && permission !== "denied" && registration &&
       <button type="button" className="signout-link" onClick={enablePush} disabled={enrolling}>
         {enrolling ? "Enabling…" : "Enable turn notifications"}
       </button>}
-    {pushError && <span role="status">{pushError}</span>}
+    {onHomePage && pushError && <span role="status">{pushError}</span>}
     {supportsBadge && (!supportsPush || Boolean(pushError)) && permission === "default" &&
       <button type="button" className="signout-link" onClick={enableBadge}>Enable Home Screen badge</button>}
   </>;
