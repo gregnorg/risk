@@ -21,21 +21,23 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en">
       <body>
-        <header className="topbar">
-          <Link className="brand" href="/">WarTable</Link>
-          <nav aria-label="Main">
-            <Link href="/games/all">Public games</Link>
-            <MyGamesLink key={session?.session.id} signedIn={Boolean(session)}
-              pushKey={session ? turnPushKeys()?.publicKey : undefined} />
-            {session ? <>
-              {session.user.role?.split(",").includes("admin") && <Link href="/admin">Admin</Link>}
-              <span>{session.user.username}</span>
-              <SignOutLink />
-            </> : <Link href="/login">Log in</Link>}
-          </nav>
-        </header>
-        <HomeScreenOrientation />
-        <main>{children}</main>
+        <div className="app-page">
+          <header className="topbar">
+            <Link className="brand" href="/">WarTable</Link>
+            <nav aria-label="Main">
+              <Link href="/games/all">Public games</Link>
+              <MyGamesLink key={session?.session.id} signedIn={Boolean(session)}
+                pushKey={session ? turnPushKeys()?.publicKey : undefined} />
+              {session ? <>
+                {session.user.role?.split(",").includes("admin") && <Link href="/admin">Admin</Link>}
+                <span>{session.user.username}</span>
+                <SignOutLink />
+              </> : <Link href="/login">Log in</Link>}
+            </nav>
+          </header>
+          <HomeScreenOrientation />
+          <main>{children}</main>
+        </div>
       </body>
     </html>
   );

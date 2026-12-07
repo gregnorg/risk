@@ -19,6 +19,7 @@ function remaining(deadline: number, now: number) {
 
 export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }) {
   const [snapshot, setSnapshot] = useState(initial);
+  const [sideways, setSideways] = useState(false);
   const [now, setNow] = useState<number | null>(null);
   const [selectedSource, setSource] = useState(-1);
   const [selectedTarget, setTarget] = useState(-1);
@@ -141,7 +142,10 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
     </div>
   );
 
-  return <section className="game-shell">
+  return <section className="game-shell" data-sideways={sideways}>
+    <button type="button" className="secondary sideways-toggle" onClick={() => setSideways(!sideways)}>
+      {sideways ? "Exit sideways mode" : "Sideways mode"}
+    </button>
     <div className="game-columns">
       <div>
         <div className="map-frame">
