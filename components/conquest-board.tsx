@@ -135,22 +135,6 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
   }
 
   return <section className="game-shell">
-    <div className="section-heading">
-      <div><h1>{title}</h1><p className="game-phase">{stages[game.phase]}</p></div>
-      {game.phase !== "finished" && <div className="timer" title={new Date(game.deadline).toISOString()}>
-        <span>{game.phase === "waiting" ? "Start within" : "Time remaining"}</span>
-        <strong>{now === null ? "…" : remaining(game.deadline, now)}</strong>
-      </div>}
-    </div>
-
-    <ul className="player-list" aria-label="Players">{game.players.map((player, index) => (
-      <li key={player.name} className={game.turn === index && game.phase !== "finished" ? "current-player" : ""}>
-        <span className="swatch" style={{ background: playerColors[index] }} />
-        <strong>{player.name}{index === game.seat && " (you)"}</strong>
-        <span>{player.out ? "Eliminated" : `${player.count} ${player.count === 1 ? "card" : "cards"}`}</span>
-      </li>
-    ))}</ul>
-
     <div className="game-columns">
       <div>
         <div className="map-frame">
@@ -162,6 +146,22 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
         {(game.board[source] || game.board[target]) && <p className="map-selection">
           {[source, target].filter((value) => value >= 0).map(holdingLabel).join(" / ")}
         </p>}
+
+        <div className="section-heading">
+          <div><h1>{title}</h1><p className="game-phase">{stages[game.phase]}</p></div>
+          {game.phase !== "finished" && <div className="timer" title={new Date(game.deadline).toISOString()}>
+            <span>{game.phase === "waiting" ? "Start within" : "Time remaining"}</span>
+            <strong>{now === null ? "…" : remaining(game.deadline, now)}</strong>
+          </div>}
+        </div>
+
+        <ul className="player-list" aria-label="Players">{game.players.map((player, index) => (
+          <li key={player.name} className={game.turn === index && game.phase !== "finished" ? "current-player" : ""}>
+            <span className="swatch" style={{ background: playerColors[index] }} />
+            <strong>{player.name}{index === game.seat && " (you)"}</strong>
+            <span>{player.out ? "Eliminated" : `${player.count} ${player.count === 1 ? "card" : "cards"}`}</span>
+          </li>
+        ))}</ul>
       </div>
 
       <aside className="panel turn-panel">
