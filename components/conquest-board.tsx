@@ -22,7 +22,6 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
   const [now, setNow] = useState<number | null>(null);
   const [source, setSource] = useState(-1);
   const [target, setTarget] = useState(-1);
-  const [count, setCount] = useState(1);
   const [dice, setDice] = useState(3);
   const [cards, setCards] = useState<number[]>([]);
   const [bonus, setBonus] = useState(-1);
@@ -106,7 +105,6 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
     } else {
       setTarget(id);
     }
-    setCount(1);
   }
 
   function selectCard(id: number) {
@@ -151,7 +149,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
         {error && <p className="error" role="alert">{error}</p>}
         {myTurn && <fieldset disabled={pending || (now !== null && now >= game.deadline)}>
           {game.phase === "waiting" && <button onClick={() => {
-            setSource(-1); setTarget(-1); setCount(1); void submit({ type: "start" });
+            setSource(-1); setTarget(-1); void submit({ type: "start" });
           }}>Start turn</button>}
           {occupation && <form className="stack" onSubmit={(event) => {
             event.preventDefault();
@@ -202,7 +200,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
           {!game.occupation && (game.phase === "attack" || game.phase === "fortify") && <div className="stack">
             <label>From
               <select aria-label="From" value={game.board[source]?.owner === game.seat ? source : -1} onChange={(event) => {
-                setSource(Number(event.target.value)); setTarget(-1); setCount(1);
+                setSource(Number(event.target.value)); setTarget(-1);
               }}>
                 <option value={-1}>Select territory</option>
                 {territories.filter(({ id }) => game.board[id].owner === game.seat && game.board[id].armies > 1).map(({ id }) =>
@@ -210,7 +208,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
               </select>
             </label>
             <label>To
-              <select aria-label="To" value={target} onChange={(event) => { setTarget(Number(event.target.value)); setCount(1); }}>
+              <select aria-label="To" value={target} onChange={(event) => setTarget(Number(event.target.value))}>
                 <option value={-1}>Select territory</option>
                 {territories.filter(({ id }) => game.phase === "attack"
                   ? source >= 0 && territories[source].adjacent.includes(id) && game.board[id].owner !== game.seat
@@ -230,13 +228,25 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
                   onClick={() => void submit({ type: "attack", from: source, to: target, dice: 3, auto: true })}>Auto attack</button>
               </div>
               <button className="secondary" onClick={() => {
-                setSource(-1); setTarget(-1); setCount(1); void submit({ type: "done-attacking" });
+                setSource(-1); setTarget(-1); void submit({ type: "done-attacking" });
               }}>Finish attacking</button>
             </> : <>
-              {maxSource > 0 && <label>Armies<input type="number" min="1" max={maxSource} value={count}
-                onChange={(event) => setCount(Number(event.target.value))} /></label>}
-              <button disabled={!connectedFortification || maxSource < 1 || count < 1 || count > maxSource}
-                onClick={() => void submit({ type: "fortify", from: source, to: target, count })}>Fortify and end turn</button>
+              <form className="stack" onSubmit={(event) => {
+                event.preventDefault();
+                if (!connectedFortification || maxSource < 1) return;
+                const count = Number(new FormData(event.currentTarget).get("armies"));
+                void submit({ type: "fortify", from: source, to: target, count });
+              }}>
+                {maxSource > 0 && <label>Armies
+                  <select key={`${source}-${target}-${maxSource}`} name="armies" defaultValue={maxSource} required>
+                    {Array.from({ length: maxSource }, (_, index) => {
+                      const armies = index + 1;
+                      return <option key={armies} value={armies}>{armies}</option>;
+                    })}
+                  </select>
+                </label>}
+                <button disabled={!connectedFortification || maxSource < 1}>Fortify and end turn</button>
+              </form>
               <button className="secondary" onClick={() => void submit({ type: "end" })}>End turn</button>
             </>}
           </div>}
