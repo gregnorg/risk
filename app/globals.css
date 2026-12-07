@@ -111,16 +111,23 @@ fieldset > p { margin: 0; }
 .game-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 21rem); gap: 1rem; align-items: start; }
 .map-frame { overflow: auto; border: 1px solid var(--border); border-radius: .65rem; background: radial-gradient(ellipse, #263e49, #15252f); }
 .map-frame .world-map { min-width: 43rem; }
-.world-map { display: block; width: 100%; height: auto; }
-.world-map text { fill: #14252e; font-size: 12px; font-weight: 800; pointer-events: none; }
-.world-map .map-territory-name {
-  fill: #fff3d8;
-  font-size: 10px;
+.world-map { position: relative; width: 100%; container-type: inline-size; }
+.world-map svg { display: block; width: 100%; height: auto; }
+.map-labels { position: absolute; inset: 0; pointer-events: none; }
+.map-label { position: absolute; }
+.map-army-count, .map-territory-name { position: absolute; white-space: nowrap; line-height: 1; }
+.map-army-count {
+  translate: -50% -50%;
+  color: #14252e;
+  font-size: 1.2cqw;
+  font-weight: 800;
+}
+.map-territory-name {
+  color: #fff3d8;
+  font-size: 1cqw;
   font-weight: 700;
-  paint-order: stroke;
-  stroke: #14252e;
-  stroke-linejoin: round;
-  stroke-width: 2.5px;
+  paint-order: stroke fill;
+  -webkit-text-stroke: .25cqw #14252e;
 }
 .map-marker, .map-cell { cursor: pointer; }
 .map-marker:hover circle, .map-marker:focus-visible circle { stroke: white; stroke-width: 3px; }

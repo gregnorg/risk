@@ -41,52 +41,64 @@ type MapProps = {
 
 export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
   const clip = useId();
-  return <svg className="world-map" viewBox="0 0 1000 450" role={onSelect ? undefined : "img"} aria-label="World conquest map">
-    <defs>
-      <pattern id={`${clip}-grid`} width="40" height="40" patternUnits="userSpaceOnUse">
-        <path d="M 40 0 H 0 V 40" fill="none" stroke="#f2e4ca" strokeOpacity=".09" />
-      </pattern>
-    </defs>
-    <rect width="1000" height="450" fill={`url(#${clip}-grid)`} />
-    {territories.map((territory) => {
-      return <polygon key={territory.id} points={territory.shape}
-        fill={regions[territory.region].color} fillOpacity=".54" stroke="#142a32" strokeWidth="1.5"
-        className={onSelect ? "map-cell" : undefined} onClick={onSelect ? () => onSelect(territory.id) : undefined} />;
-    })}
-    <g pointerEvents="none">
-      {waterCrossings.map(([a, b, ...legs]) => {
-        const linked = source === a || source === b;
-        return <path key={`${a}-${b}`} d={legs.map((leg) => `M${leg}`).join(" ")}
-          fill="none" stroke={linked ? "#fff3d8" : "#dfdfc6"} strokeOpacity={linked ? ".9" : ".65"}
-          strokeWidth={linked ? 2 : 1.25} strokeDasharray="3 3" />;
+  return <div className="world-map">
+    <svg viewBox="0 0 1000 450" role={onSelect ? undefined : "img"} aria-label="World conquest map">
+      <defs>
+        <pattern id={`${clip}-grid`} width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M 40 0 H 0 V 40" fill="none" stroke="#f2e4ca" strokeOpacity=".09" />
+        </pattern>
+      </defs>
+      <rect width="1000" height="450" fill={`url(#${clip}-grid)`} />
+      {territories.map((territory) => {
+        return <polygon key={territory.id} points={territory.shape}
+          fill={regions[territory.region].color} fillOpacity=".54" stroke="#142a32" strokeWidth="1.5"
+          className={onSelect ? "map-cell" : undefined} onClick={onSelect ? () => onSelect(territory.id) : undefined} />;
       })}
-      <path d={coastline} fill="none" stroke="#92a6a8" strokeOpacity=".7" strokeWidth="2" strokeLinecap="round" />
-    </g>
-    {territories.map(({ id, x, y, name, region }) => {
-      const holding = holdings?.[id];
-      const color = holding?.owner == null ? regions[region].color : playerColors[holding.owner];
-      const label = shortLabels.get(name) ?? name;
-      const labelLines = label.length > 13 ? label.replace(" ", "\n").split("\n") : [label];
-      const sideLabel = sideLabels.get(name);
-      const labelX = sideLabel?.x ?? 0;
-      const labelY = sideLabel ? 4 : labelsAboveMarkers.has(name) ? -15 - 11 * (labelLines.length - 1) : 20;
-      return <g key={id} className={onSelect ? "map-marker" : undefined}
-        role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined}
-        aria-label={`${name}${holding ? `, ${holding.armies} armies` : ""}`}
-        aria-pressed={onSelect ? source === id || target === id : undefined}
-        onClick={onSelect ? () => onSelect(id) : undefined}
-        onKeyDown={onSelect ? (event) => {
-          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(id); }
-        } : undefined}>
-        <title>{holding ? `${name} · ${holding.armies} armies` : name}</title>
-        <circle cx={x} cy={y} r={holding ? 10 : 4} fill={color} stroke={source === id || target === id ? "#fff" : "#182b32"}
-          strokeWidth={source === id || target === id ? 3 : 1.5} />
-        {holding && <text aria-hidden="true" x={x} y={y} textAnchor="middle" dominantBaseline="central">{holding.armies}</text>}
-        {labelLines.map((line, index) => (
-          <text key={line} className="map-territory-name" aria-hidden="true"
-            x={x + labelX} y={y + labelY + index * 11} textAnchor={sideLabel?.textAnchor ?? "middle"}>{line}</text>
-        ))}
-      </g>;
-    })}
-  </svg>;
+      <g pointerEvents="none">
+        {waterCrossings.map(([a, b, ...legs]) => {
+          const linked = source === a || source === b;
+          return <path key={`${a}-${b}`} d={legs.map((leg) => `M${leg}`).join(" ")}
+            fill="none" stroke={linked ? "#fff3d8" : "#dfdfc6"} strokeOpacity={linked ? ".9" : ".65"}
+            strokeWidth={linked ? 2 : 1.25} strokeDasharray="3 3" />;
+        })}
+        <path d={coastline} fill="none" stroke="#92a6a8" strokeOpacity=".7" strokeWidth="2" strokeLinecap="round" />
+      </g>
+      {territories.map(({ id, x, y, name, region }) => {
+        const holding = holdings?.[id];
+        const color = holding?.owner == null ? regions[region].color : playerColors[holding.owner];
+        return <g key={id} className={onSelect ? "map-marker" : undefined}
+          role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined}
+          aria-label={`${name}${holding ? `, ${holding.armies} armies` : ""}`}
+          aria-pressed={onSelect ? source === id || target === id : undefined}
+          onClick={onSelect ? () => onSelect(id) : undefined}
+          onKeyDown={onSelect ? (event) => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(id); }
+          } : undefined}>
+          <title>{holding ? `${name} · ${holding.armies} armies` : name}</title>
+          <circle cx={x} cy={y} r={holding ? 10 : 4} fill={color} stroke={source === id || target === id ? "#fff" : "#182b32"}
+            strokeWidth={source === id || target === id ? 3 : 1.5} />
+        </g>;
+      })}
+    </svg>
+    <div className="map-labels" aria-hidden="true">
+      {territories.map(({ id, x, y, name }) => {
+        const holding = holdings?.[id];
+        const label = shortLabels.get(name) ?? name;
+        const labelLines = label.length > 13 ? label.replace(" ", "\n").split("\n") : [label];
+        const sideLabel = sideLabels.get(name);
+        const labelX = sideLabel?.x ?? 0;
+        const labelY = sideLabel ? 4 : labelsAboveMarkers.has(name) ? -15 - 11 * (labelLines.length - 1) : 20;
+        return <div key={id} className="map-label" style={{ left: `${x / 10}%`, top: `${y / 4.5}%` }}>
+          {holding && <span className="map-army-count">{holding.armies}</span>}
+          {labelLines.map((line, index) => (
+            <span key={line} className="map-territory-name" style={{
+              left: `${labelX / 10}cqw`,
+              top: `${(labelY + index * 11 - 3) / 10}cqw`,
+              translate: `${sideLabel?.textAnchor === "start" ? 0 : sideLabel?.textAnchor === "end" ? -100 : -50}% -50%`,
+            }}>{line}</span>
+          ))}
+        </div>;
+      })}
+    </div>
+  </div>;
 }
