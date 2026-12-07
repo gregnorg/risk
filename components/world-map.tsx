@@ -41,7 +41,7 @@ type MapProps = {
 
 export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
   const clip = useId();
-  return <svg className="world-map" viewBox="0 0 1000 450" role={onSelect ? undefined : "img"} aria-label="World conquest map">
+  return <svg className="world-map" width="1000" height="450" viewBox="0 0 1000 450" role={onSelect ? undefined : "img"} aria-label="World conquest map">
     <defs>
       <pattern id={`${clip}-grid`} width="40" height="40" patternUnits="userSpaceOnUse">
         <path d="M 40 0 H 0 V 40" fill="none" stroke="#f2e4ca" strokeOpacity=".09" />

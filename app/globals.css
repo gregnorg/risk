@@ -110,7 +110,7 @@ fieldset > p { margin: 0; }
 .swatch { width: .68rem; height: .68rem; display: inline-block; border-radius: 50%; flex: 0 0 auto; }
 .game-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 21rem); gap: 1rem; align-items: start; }
 .map-frame { overflow: auto; border: 1px solid var(--border); border-radius: .65rem; background: radial-gradient(ellipse, #263e49, #15252f); }
-.map-frame .world-map { min-width: 43rem; }
+.map-frame .world-map { width: max(100%, 43rem); }
 .world-map { display: block; width: 100%; height: auto; }
 .world-map text { fill: #14252e; font-size: 12px; font-weight: 800; pointer-events: none; }
 .world-map .map-territory-name {
@@ -138,7 +138,7 @@ fieldset > p { margin: 0; }
 .history ol { margin-bottom: 0; max-height: 18rem; overflow: auto; color: var(--muted); padding-left: 2rem; }
 .history li { padding: .24rem .2rem; }
 @media (width <= 825px) {
-  .game-columns { grid-template-columns: 1fr; }
+  .game-columns { grid-template-columns: minmax(0, 1fr); }
   .hero-map { width: 115%; right: -25%; opacity: .4; }
 }
 @media (width <= 540px) {
