@@ -144,7 +144,9 @@ fieldset > p { margin: 0; }
 .card-option { display: flex; align-items: center; font-size: .9rem; }
 .hand { display: grid; gap: .4rem; margin-top: .65rem; color: var(--muted); }
 .history { margin-top: 1rem; }
-.history ol { margin-bottom: 0; max-height: 18rem; overflow: auto; color: var(--muted); padding-left: 2rem; }
+.history summary { cursor: pointer; }
+.history summary h2 { display: inline; }
+.history ol { margin-bottom: 0; max-height: min(36rem, 70vh); overflow: auto; color: var(--muted); padding-left: 2rem; }
 .history li { padding: .24rem .2rem; }
 @media (width <= 825px) {
   .game-columns { grid-template-columns: 1fr; }

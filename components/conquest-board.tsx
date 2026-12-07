@@ -292,9 +292,11 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
         </div>}
       </aside>
     </div>
-    <section className="panel history">
-      <h2>Game history</h2>
-      <ol reversed>{[...game.log].reverse().map((entry, index) => <li key={game.log.length - index}>{entry}</li>)}</ol>
-    </section>
+    <details className="panel history">
+      <summary><h2>Game history</h2></summary>
+      <ol reversed tabIndex={0} aria-label="Game history entries">
+        {[...game.log].reverse().map((entry, index) => <li key={game.log.length - index}>{entry}</li>)}
+      </ol>
+    </details>
   </section>;
 }
