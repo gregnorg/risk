@@ -4,10 +4,16 @@ import { useEffect, useState } from "react";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
 import { friendlyPath, regions, territories } from "@/lib/world";
+import { armyOptions, TurnPicker } from "./turn-picker";
 import { playerColors, WorldMap } from "./world-map";
 
 type Snapshot = { game: GameView; revision: number };
 const stages = { waiting: "Waiting to start", deploy: "Deploy armies", attack: "Attack", fortify: "Fortify", finished: "Game over" };
+
+function territoryOptions(choices: { id: number; name: string }[], placeholder?: string) {
+  const options = choices.map(({ id, name }) => ({ value: id, label: name }));
+  return placeholder === undefined ? options : [{ value: -1, label: placeholder }, ...options];
+}
 
 function remaining(deadline: number, now: number) {
   const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
@@ -187,14 +193,9 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
             event.preventDefault();
             void submit({ type: "occupy", count: Number(new FormData(event.currentTarget).get("armies")) });
           }}>
-            <label>Move into {territories[occupation.to].name}
-              <select key={`${occupation.from}-${occupation.to}`} name="armies" defaultValue={occupationMax} required>
-                {Array.from({ length: occupationMax - occupation.minimum + 1 }, (_, index) => {
-                  const armies = occupation.minimum + index;
-                  return <option key={armies} value={armies}>{armies}</option>;
-                })}
-              </select>
-            </label>
+            <TurnPicker key={`${occupation.from}-${occupation.to}-${occupationMax}`} sideways={sideways}
+              label={`Move into ${territories[occupation.to].name}`} name="armies" defaultValue={occupationMax}
+              options={armyOptions(occupation.minimum, occupationMax)} />
             <button>Move armies</button>
           </form>}
           {!game.occupation && game.phase === "deploy" && <>
@@ -204,49 +205,25 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
               event.preventDefault();
               void submit({ type: "deploy", to: target, count: Number(new FormData(event.currentTarget).get("armies")) });
             }}>
-              <label>Territory
-                <select aria-label="Territory" value={game.board[target]?.owner === game.seat ? target : -1} onChange={(event) => setTarget(Number(event.target.value))}>
-                  <option value={-1}>Select territory</option>
-                  {territories.filter(({ id }) => game.board[id].owner === game.seat).map(({ id, name }) =>
-                    <option key={id} value={id}>{name}</option>)}
-                </select>
-              </label>
+              <TurnPicker label="Territory" sideways={sideways}
+                value={game.board[target]?.owner === game.seat ? target : -1} onChange={setTarget}
+                options={territoryOptions(territories.filter(({ id }) => game.board[id].owner === game.seat), "Select territory")} />
               {game.troops > 0 && <>
-                <label>Armies
-                  <select key={game.troops} name="armies" defaultValue={game.troops} required>
-                    {Array.from({ length: game.troops }, (_, index) => {
-                      const armies = index + 1;
-                      return <option key={armies} value={armies}>{armies}</option>;
-                    })}
-                  </select>
-                </label>
+                <TurnPicker key={game.troops} label="Armies" sideways={sideways} name="armies"
+                  defaultValue={game.troops} options={armyOptions(1, game.troops)} />
                 <button disabled={game.board[target]?.owner !== game.seat}>Deploy</button>
               </>}
             </form>}
           </>}
           {!game.occupation && (game.phase === "attack" || game.phase === "fortify") && <div className="stack">
-            <label>From
-              <select aria-label="From" value={game.board[source]?.owner === game.seat ? source : -1} onChange={(event) => {
-                setSource(Number(event.target.value)); setTarget(-1);
-              }}>
-                {(!attacking || sourceOptions.length === 0) && <option value={-1}>{attacking ? "" : "Select territory"}</option>}
-                {sourceOptions.map(({ id, name }) =>
-                  <option key={id} value={id}>{name}</option>)}
-              </select>
-            </label>
-            <label>To
-              <select aria-label="To" value={target} onChange={(event) => setTarget(Number(event.target.value))}>
-                {(!attacking || targetOptions.length === 0) && <option value={-1}>{attacking ? "" : "Select territory"}</option>}
-                {targetOptions.map(({ id, name }) =>
-                  <option key={id} value={id}>{name}</option>)}
-              </select>
-            </label>
+            <TurnPicker label="From" sideways={sideways} value={game.board[source]?.owner === game.seat ? source : -1}
+              onChange={(value) => { setSource(value); setTarget(-1); }}
+              options={territoryOptions(sourceOptions, attacking && sourceOptions.length ? undefined : attacking ? "" : "Select territory")} />
+            <TurnPicker label="To" sideways={sideways} value={target} onChange={setTarget}
+              options={territoryOptions(targetOptions, attacking && targetOptions.length ? undefined : attacking ? "" : "Select territory")} />
             {game.phase === "attack" ? <>
-              <label>Attack dice
-                <select aria-label="Attack dice" value={Math.min(dice, diceLimit)} onChange={(event) => setDice(Number(event.target.value))}>
-                  {Array.from({ length: diceLimit }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
-                </select>
-              </label>
+              <TurnPicker label="Attack dice" sideways={sideways} value={Math.min(dice, diceLimit)}
+                onChange={setDice} options={armyOptions(1, diceLimit)} />
               <div className="actions">
                 <button disabled={target < 0 || maxSource < 1} onClick={() => void submit({ type: "attack", from: source, to: target, dice: Math.min(dice, diceLimit), auto: false })}>Attack</button>
                 <button disabled={target < 0 || maxSource < 3} className="secondary"
@@ -262,14 +239,8 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
                 const count = Number(new FormData(event.currentTarget).get("armies"));
                 void submit({ type: "fortify", from: source, to: target, count });
               }}>
-                {maxSource > 0 && <label>Armies
-                  <select key={`${source}-${target}-${maxSource}`} name="armies" defaultValue={maxSource} required>
-                    {Array.from({ length: maxSource }, (_, index) => {
-                      const armies = index + 1;
-                      return <option key={armies} value={armies}>{armies}</option>;
-                    })}
-                  </select>
-                </label>}
+                {maxSource > 0 && <TurnPicker key={`${source}-${target}-${maxSource}`} label="Armies"
+                  sideways={sideways} name="armies" defaultValue={maxSource} options={armyOptions(1, maxSource)} />}
                 <button disabled={!connectedFortification || maxSource < 1}>Fortify and end turn</button>
               </form>
               <button className="secondary" onClick={() => void submit({ type: "end" })}>End turn</button>
@@ -282,11 +253,9 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
               <input type="checkbox" checked={cards.includes(card.id)} onChange={() => selectCard(card.id)} />
               {cardLabel(card)}
             </label>)}
-            {territoryBonusChoices.length > 0 && <label>Territory bonus
-              <select aria-label="Territory bonus" value={bonus} onChange={(event) => setBonus(Number(event.target.value))}>
-                {territoryBonusChoices.map((card) => <option key={card} value={card}>{territories[card].name} +2</option>)}
-              </select>
-            </label>}
+            {territoryBonusChoices.length > 0 && <TurnPicker label="Territory bonus" sideways={sideways}
+              value={bonus} onChange={setBonus}
+              options={territoryBonusChoices.map((id) => ({ value: id, label: `${territories[id].name} +2` }))} />}
             <button disabled={cards.length !== 3} onClick={() => void submit({ type: "trade", cards, bonus })}>Trade set</button>
           </div>}
         </fieldset>}

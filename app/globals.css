@@ -205,3 +205,30 @@ fieldset > p { margin: 0; }
 
   .game-shell[data-sideways="true"] .world-map { min-width: 32rem; }
 }
+
+.turn-picker { display: grid; gap: .35rem; }
+.turn-picker-inline { display: none; }
+.turn-picker-trigger { width: 100%; justify-content: space-between; text-align: left; }
+.turn-picker-trigger::after { content: "▾"; margin-left: .5rem; }
+.turn-picker-options {
+  list-style: none;
+  max-height: min(12rem, 48dvw);
+  overflow: auto;
+  margin: .3rem 0 0;
+  padding: .25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+}
+.turn-picker-options button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  border-color: transparent;
+}
+.turn-picker-options button[aria-pressed="true"] { border-color: var(--gold); }
+
+@media (orientation: portrait) and (pointer: coarse) {
+  .game-shell[data-sideways="true"] .turn-picker-native { display: none; }
+  .game-shell[data-sideways="true"] .turn-picker-inline { display: block; }
+}
