@@ -188,11 +188,7 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
                     })}
                   </select>
                 </label>
-                <div className="actions">
-                  <button disabled={game.board[target]?.owner !== game.seat}>Deploy</button>
-                  <button type="button" className="secondary" disabled={game.board[target]?.owner !== game.seat}
-                    onClick={() => void submit({ type: "deploy", to: target, count: game.troops })}>Deploy all</button>
-                </div>
+                <button disabled={game.board[target]?.owner !== game.seat}>Deploy</button>
               </>}
               <button type="button" className="secondary" disabled={game.troops > 0} onClick={() => void submit({ type: "done-deploying" })}>Start attacking</button>
             </form>}
