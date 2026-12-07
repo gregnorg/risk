@@ -91,21 +91,17 @@ async function setBadge(count: number) {
 }
 
 export function HomeScreenOrientation() {
-  const hydrated = useHydrated();
-
   useEffect(() => {
     if (!installed()) return;
     const orientation = screen.orientation as (ScreenOrientation & {
       lock?: (value: "landscape") => Promise<void>;
     }) | undefined;
     void orientation?.lock?.("landscape").catch(() => {
-      // iPhone rotates with the device and uses the portrait prompt.
+      // Browsers without orientation lock can rotate with the device.
     });
   }, []);
 
-  return hydrated && installed()
-    ? <p className="rotate-prompt">Turn your iPhone sideways for landscape play.</p>
-    : null;
+  return null;
 }
 
 export function MyGamesLink({ signedIn, pushKey }: { signedIn: boolean; pushKey?: string }) {
