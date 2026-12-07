@@ -178,7 +178,9 @@ fieldset > p { margin: 0; }
 
 @media (orientation: portrait) and (pointer: coarse) {
   .sideways-toggle { display: inline-flex; margin-bottom: .65rem; }
+}
 
+@media (orientation: portrait) {
   html:has(.game-shell[data-sideways="true"]) { overflow: hidden; }
 
   .app-page:has(.game-shell[data-sideways="true"]) {
@@ -198,7 +200,7 @@ fieldset > p { margin: 0; }
   .app-page:has(.game-shell[data-sideways="true"]) .rotate-prompt { display: none; }
 }
 
-@media (orientation: portrait) and (pointer: coarse) and (min-height: 600px) {
+@media (orientation: portrait) and (min-height: 600px) {
   .game-shell[data-sideways="true"] .game-columns {
     grid-template-columns: minmax(0, 1fr) minmax(13rem, 26%);
   }
@@ -228,7 +230,7 @@ fieldset > p { margin: 0; }
 }
 .turn-picker-options button[aria-pressed="true"] { border-color: var(--gold); }
 
-@media (orientation: portrait) and (pointer: coarse) {
+@media (orientation: portrait) {
   .game-shell[data-sideways="true"] .turn-picker-native { display: none; }
   .game-shell[data-sideways="true"] .turn-picker-inline { display: block; }
 }

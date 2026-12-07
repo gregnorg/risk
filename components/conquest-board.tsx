@@ -5,6 +5,7 @@ import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
 import { friendlyPath, regions, territories } from "@/lib/world";
 import { armyOptions, TurnPicker } from "./turn-picker";
+import { useHydrated } from "./use-hydrated";
 import { playerColors, WorldMap } from "./world-map";
 
 type Snapshot = { game: GameView; revision: number };
@@ -23,9 +24,12 @@ function remaining(deadline: number, now: number) {
   return hours ? `${hours}h ${minutes}m` : `${minutes}:${rest}`;
 }
 
-export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }) {
+export function ConquestBoard({ id, initial, appleMobile }: { id: string; initial: Snapshot; appleMobile: boolean }) {
   const [snapshot, setSnapshot] = useState(initial);
-  const [sideways, setSideways] = useState(false);
+  const [manualSideways, setManualSideways] = useState(false);
+  const hydrated = useHydrated();
+  const automaticSideways = appleMobile || (hydrated && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const sideways = automaticSideways || manualSideways;
   const [now, setNow] = useState<number | null>(null);
   const [selectedSource, setSource] = useState(-1);
   const [selectedTarget, setTarget] = useState(-1);
@@ -149,9 +153,9 @@ export function ConquestBoard({ id, initial }: { id: string; initial: Snapshot }
   );
 
   return <section className="game-shell" data-sideways={sideways}>
-    <button type="button" className="secondary sideways-toggle" onClick={() => setSideways(!sideways)}>
-      {sideways ? "Exit sideways mode" : "Sideways mode"}
-    </button>
+    {!automaticSideways && <button type="button" className="secondary sideways-toggle" onClick={() => setManualSideways(!manualSideways)}>
+      {manualSideways ? "Exit sideways mode" : "Sideways mode"}
+    </button>}
     <div className="game-columns">
       <div>
         <div className="map-frame">

@@ -6,8 +6,10 @@ import { ConquestBoard } from "@/components/conquest-board";
 
 export default async function GamePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth.api.getSession({ headers: await headers() });
+  const requestHeaders = await headers();
+  const session = await auth.api.getSession({ headers: requestHeaders });
   const snapshot = await readGame(id, session?.user.id);
   if (!snapshot) notFound();
-  return <ConquestBoard key={id} id={id} initial={snapshot} />;
+  const appleMobile = /iPhone|iPad|iPod/.test(requestHeaders.get("user-agent") ?? "");
+  return <ConquestBoard key={id} id={id} initial={snapshot} appleMobile={appleMobile} />;
 }
