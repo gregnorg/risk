@@ -195,6 +195,7 @@ test("spectators and opponents receive card counts with only their own hand reve
   game.players[1].cards = [4];
   const publicView = gameView(game, undefined);
   assert.deepEqual(publicView.players.map((player) => player.count), [2, 1]);
+  assert.deepEqual(publicView.players.map((player) => player.nextArmies), [reinforcement(game, 0), reinforcement(game, 1)]);
   assert.deepEqual(publicView.hand, []);
   assert.deepEqual(gameView(game, game.players[1].id).hand.map((card) => card.id), [4]);
   assert.equal("deck" in publicView, false);

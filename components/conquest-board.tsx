@@ -216,9 +216,10 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
               ? targetOptions.map(({ id }) => id) : undefined}
             onSelect={myTurn && !occupation && (!automaticSideways || ((touchAction || touchDeployment) && !tradePopup))
               ? chooseTerritory : undefined}>
-            {automaticSideways && phaseControl && <div className="map-phase-controls">
-              <button type="button" className="secondary" disabled={controlsDisabled}
-                onClick={() => void submit({ type: phaseControl.type })}>{phaseControl.label}</button>
+            {automaticSideways && (phaseControl || deploying || attacking) && <div className="map-phase-controls">
+              {game.phase !== "waiting" && <strong>{deploying ? "Deploy" : stages[game.phase]}</strong>}
+              {phaseControl && <button type="button" className="secondary" disabled={controlsDisabled}
+                onClick={() => void submit({ type: phaseControl.type })}>{phaseControl.label}</button>}
             </div>}
             {automaticSideways && error && !hasPopup && <p className="map-error error" role="alert">{error}</p>}
             {hasPopup && <MapAction key={tradePopup ? "trade" : game.phase}
@@ -272,14 +273,21 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
             <div><h1>{title}</h1><p className="game-phase">{stages[game.phase]}</p></div>
           </div>
 
+        </>}
+        <div className="player-summary">
           <ul className="player-list" aria-label="Players">{game.players.map((player, index) => (
-            <li key={player.name} className={game.turn === index && game.phase !== "finished" ? "current-player" : ""}>
+            <li key={index} className={game.turn === index && game.phase !== "finished" ? "current-player" : ""}>
               <span className="swatch" style={{ background: playerColors[index] }} />
               <strong>{player.name}{index === game.seat && " (you)"}</strong>
               <span>{player.out ? "Eliminated" : `${player.count} ${player.count === 1 ? "card" : "cards"}`}</span>
+              {!player.out && game.phase !== "finished" && <span>+{player.nextArmies} armies next turn</span>}
             </li>
           ))}</ul>
-        </>}
+          {automaticSideways && game.hand.length > 0 && <details>
+            <summary>Your cards ({game.hand.length})</summary>
+            <ul className="hand">{game.hand.map((card) => <li key={card.id}>{cardLabel(card)}</li>)}</ul>
+          </details>}
+        </div>
       </div>
 
       {!automaticSideways && <aside className="panel turn-panel">

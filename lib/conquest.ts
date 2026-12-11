@@ -279,7 +279,10 @@ export function gameView(game: Game, userId: string | undefined) {
     troops: game.troops, occupation: game.occupation, winner: game.winner, log: game.log,
     roundTurn: game.roundTurn, trade: tradeValue(game.trades),
     seat: game.players.findIndex((player) => player.id === userId),
-    players: game.players.map(({ name, cards, misses, out }) => ({ name, count: cards.length, misses, out })),
+    players: game.players.map(({ name, cards, misses, out }, index) => ({
+      name, count: cards.length, misses, out,
+      nextArmies: out || game.phase === "finished" ? 0 : reinforcement(game, index),
+    })),
     hand: game.players.find((player) => player.id === userId)?.cards.map((id) => ({
       id, name: territories[id]?.name ?? "Wild card", symbol: cardSymbol(id),
     })) ?? [],

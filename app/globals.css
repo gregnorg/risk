@@ -108,7 +108,7 @@ fieldset > p { margin: 0; }
 .turn-panel > .timer { margin-bottom: .8rem; }
 .timer strong { color: var(--gold); font-size: 1.45rem; font-variant-numeric: tabular-nums; }
 .player-list, .region-list { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: 1rem; }
-.player-list li { display: flex; align-items: center; gap: .5rem; border: 1px solid var(--border); padding: .55rem .7rem; border-radius: .35rem; }
+.player-list li { display: flex; flex-wrap: wrap; overflow-wrap: anywhere; align-items: center; gap: .5rem; border: 1px solid var(--border); padding: .55rem .7rem; border-radius: .35rem; }
 .player-list .current-player { border-color: var(--gold); background: var(--surface); }
 .swatch { width: .68rem; height: .68rem; display: inline-block; border-radius: 50%; flex: 0 0 auto; }
 .game-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 21rem); gap: 1rem; align-items: start; }
@@ -247,6 +247,29 @@ html:has(.game-shell[data-map-only="true"]) { overflow: hidden; }
 .game-shell[data-map-only="true"] .world-map {
   width: min(100cqw, 222.222cqh);
   min-width: 0;
+}
+.game-shell[data-map-only="true"] .game-columns > div {
+  display: flex;
+  flex-direction: column;
+}
+.game-shell[data-map-only="true"] .player-summary {
+  flex: none;
+  max-height: 24%;
+  overflow: auto;
+  padding: .35rem .5rem;
+  font-size: .8rem;
+}
+.game-shell[data-map-only="true"] .player-list { margin: 0; gap: .3rem; }
+.game-shell[data-map-only="true"] .player-list li { padding: .25rem .45rem; }
+.map-phase-controls strong {
+  display: block;
+  width: fit-content;
+  padding: .2rem .5rem;
+  background: var(--surface);
+  color: var(--gold);
+  border-radius: .35rem;
+  margin-bottom: .2rem;
+  pointer-events: none;
 }
 .map-phase-controls {
   position: absolute;
