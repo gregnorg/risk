@@ -1,60 +1,87 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { territories } from "@/lib/world";
 
 type MapActionProps = {
-  frame: RefObject<HTMLDivElement | null>;
-  from: number;
-  to: number;
+  from?: number;
+  to?: number;
   holdings: { armies: number }[];
   label: string;
   onClose?: () => void;
   children: ReactNode;
 };
 
-export function MapAction({ frame, from, to, holdings, label, onClose, children }: MapActionProps) {
+type Bounds = { left: number; top: number; right: number; bottom: number };
+
+function overlap(a: Bounds, b: Bounds) {
+  return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+    * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+}
+
+export function MapAction({ from, to, holdings, label, onClose, children }: MapActionProps) {
   const popup = useRef<HTMLElement>(null);
   const title = useId();
 
   useLayoutEffect(() => {
     const element = popup.current;
-    const viewport = frame.current;
     const map = element?.parentElement;
-    if (!element || !viewport || !map) return;
-    const destination = territories[to];
+    if (!element || !map) return;
+    const phaseControls = map.querySelector<HTMLElement>(".map-phase-controls");
 
     function position() {
-      if (!element || !viewport || !map) return;
-      const gap = 12;
-      const width = viewport.clientWidth;
-      element.style.maxWidth = `${width - 2 * gap}px`;
-      const x = map.clientWidth * destination.x / 1000;
-      const y = map.clientHeight * destination.y / 450;
-      const leftEdge = viewport.scrollLeft + gap;
-      const rightEdge = viewport.scrollLeft + width - gap;
+      if (!element || !map) return;
+      const gap = 8;
+      const width = map.clientWidth;
+      const height = map.clientHeight;
       const popupWidth = element.offsetWidth;
       const popupHeight = element.offsetHeight;
-      const fitsRight = x + gap + popupWidth <= rightEdge;
-      const fitsLeft = x - gap - popupWidth >= leftEdge;
-      const preferredLeft = fitsRight ? x + gap : fitsLeft ? x - gap - popupWidth : x - popupWidth / 2;
-      const preferredTop = fitsRight || fitsLeft ? y - popupHeight / 2
-        : y + gap + popupHeight <= map.clientHeight - gap ? y + gap : y - gap - popupHeight;
-      const left = Math.max(leftEdge, Math.min(preferredLeft, rightEdge - popupWidth));
-      const top = Math.max(gap, Math.min(preferredTop, map.clientHeight - popupHeight - gap));
-      element.style.left = `${left}px`;
-      element.style.top = `${top}px`;
+      const protectedAreas = [from, to].flatMap((id) => {
+        if (id === undefined) return [];
+        const points = territories[id].shape.split(" ").map((point) => point.split(",").map(Number));
+        const xs = points.map(([x]) => x * width / 1000);
+        const ys = points.map(([, y]) => y * height / 450);
+        return [{
+          left: Math.min(...xs) - gap, right: Math.max(...xs) + gap,
+          top: Math.min(...ys) - gap, bottom: Math.max(...ys) + gap,
+        }];
+      });
+      if (phaseControls) protectedAreas.push({
+        left: phaseControls.offsetLeft - gap, right: phaseControls.offsetLeft + phaseControls.offsetWidth + gap,
+        top: phaseControls.offsetTop - gap, bottom: phaseControls.offsetTop + phaseControls.offsetHeight + gap,
+      });
+
+      const destination = to === undefined ? undefined : territories[to];
+      const x = destination ? destination.x * width / 1000 : width / 2;
+      const y = destination ? destination.y * height / 450 : height / 2;
+      const rightLimit = width - popupWidth - gap;
+      const bottomLimit = height - popupHeight - gap;
+      const lefts = [gap, rightLimit, x - popupWidth / 2,
+        ...protectedAreas.flatMap(({ left, right }) => [left - popupWidth, right])];
+      const tops = [gap, bottomLimit, y - popupHeight / 2,
+        ...protectedAreas.flatMap(({ top, bottom }) => [top - popupHeight, bottom])];
+      let best = { left: gap, top: gap, area: Infinity, distance: Infinity };
+      for (const candidateLeft of lefts) {
+        for (const candidateTop of tops) {
+          const left = Math.max(gap, Math.min(candidateLeft, rightLimit));
+          const top = Math.max(gap, Math.min(candidateTop, bottomLimit));
+          const bounds = { left, top, right: left + popupWidth, bottom: top + popupHeight };
+          const area = protectedAreas.reduce((total, protectedArea) => total + overlap(bounds, protectedArea), 0);
+          const distance = Math.hypot(left + popupWidth / 2 - x, top + popupHeight / 2 - y);
+          if (area < best.area || (area === best.area && distance < best.distance)) {
+            best = { left, top, area, distance };
+          }
+        }
+      }
+      element.style.left = `${best.left}px`;
+      element.style.top = `${best.top}px`;
     }
 
     position();
     const observer = new ResizeObserver(position);
-    observer.observe(viewport);
     observer.observe(map);
     observer.observe(element);
-    viewport.addEventListener("scroll", position, { passive: true });
-    return () => {
-      observer.disconnect();
-      viewport.removeEventListener("scroll", position);
-    };
-  }, [frame, to]);
+    if (phaseControls) observer.observe(phaseControls);
+    return () => observer.disconnect();
+  }, [from, to]);
 
   return <section className="map-action" ref={popup} aria-labelledby={title} onKeyDown={(event) => {
     if (event.key === "Escape") onClose?.();
@@ -63,7 +90,10 @@ export function MapAction({ frame, from, to, holdings, label, onClose, children 
       <strong id={title}>{label}</strong>
       {onClose && <button type="button" className="secondary" aria-label="Close action menu" onClick={onClose}>×</button>}
     </div>
-    <small>{territories[from].name} ({holdings[from].armies}) → {territories[to].name} ({holdings[to].armies})</small>
+    {to !== undefined && <small>
+      {from !== undefined && `${territories[from].name} (${holdings[from].armies}) → `}
+      {territories[to].name} ({holdings[to].armies})
+    </small>}
     {children}
   </section>;
 }
@@ -77,7 +107,7 @@ export function ArmyStepper({ minimum, maximum, initial, action, onSubmit }: {
 }) {
   const [count, setCount] = useState(initial);
   return <>
-    <div className="map-action-row" role="group" aria-label="Armies to move">
+    <div className="map-action-row" role="group" aria-label="Army count">
       <button type="button" className="secondary" aria-label="Fewer armies" disabled={count <= minimum}
         onClick={() => setCount(count - 1)}>−</button>
       <output aria-label="Armies">{count}</output>

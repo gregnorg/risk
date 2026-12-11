@@ -220,11 +220,58 @@ fieldset > p { margin: 0; }
 .game-shell[data-sideways="true"] .turn-picker-native { display: none; }
 .game-shell[data-sideways="true"] .turn-picker-inline { display: block; }
 
-.map-touch-hint { margin: 0 0 .5rem; }
+html:has(.game-shell[data-map-only="true"]) { overflow: hidden; }
+
+.app-page:has(.game-shell[data-map-only="true"]) { height: 100dvh; }
+.app-page:has(.game-shell[data-map-only="true"]) > .topbar { display: none; }
+.app-page:has(.game-shell[data-map-only="true"]) > main,
+.game-shell[data-map-only="true"],
+.game-shell[data-map-only="true"] .game-columns,
+.game-shell[data-map-only="true"] .game-columns > div { height: 100%; }
+
+@media (orientation: portrait) {
+  .app-page:has(.game-shell[data-map-only="true"]) { height: 100dvw; }
+}
+
+.game-shell[data-map-only="true"] { padding: 0; max-width: none; }
+.game-shell[data-map-only="true"] .game-columns { display: block; }
+.game-shell[data-map-only="true"] .map-frame {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  container-type: size;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+}
+.game-shell[data-map-only="true"] .world-map {
+  width: min(100cqw, 222.222cqh);
+  min-width: 0;
+}
+.map-phase-controls {
+  position: absolute;
+  z-index: 1;
+  left: 8px;
+  bottom: 8px;
+}
+.map-phase-controls button { min-height: 44px; }
+.map-error {
+  position: absolute;
+  z-index: 1;
+  inset: 8px 8px auto;
+  width: fit-content;
+  margin: 0 auto;
+  padding: .4rem .6rem;
+  border-radius: .45rem;
+  background: var(--surface);
+}
 .map-action {
   position: absolute;
   z-index: 2;
   width: max-content;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow: auto;
   display: grid;
   gap: .35rem;
   padding: .6rem;
@@ -236,6 +283,7 @@ fieldset > p { margin: 0; }
 .map-action-heading, .map-action-row { display: flex; gap: .35rem; align-items: center; }
 .map-action-heading { justify-content: space-between; }
 .map-action fieldset { display: grid; gap: .35rem; }
+.map-action .error { margin: 0; }
 .map-action button { min-height: 44px; min-width: 44px; padding: .35rem .55rem; }
 .map-action button[aria-pressed="true"] { border-color: var(--gold); }
 .map-action output { min-width: 2ch; text-align: center; }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
 import { friendlyPath, friendlyRoute, regions, territories } from "@/lib/world";
@@ -31,13 +31,13 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const hydrated = useHydrated();
   const automaticSideways = appleMobile || (hydrated && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const sideways = automaticSideways || manualSideways;
-  const mapFrame = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState<number | null>(null);
   const [selectedSource, setSource] = useState(-1);
   const [selectedTarget, setTarget] = useState(-1);
   const [dice, setDice] = useState(3);
   const [cards, setCards] = useState<number[]>([]);
   const [bonus, setBonus] = useState(-1);
+  const [trading, setTrading] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const { game, revision } = snapshot;
@@ -46,17 +46,20 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const title = game.phase === "finished" ? game.winner === null ? "Game ended" : `${game.players[game.winner].name} conquered the world`
     : myTurn ? "Your turn" : `${game.players[game.turn].name}’s turn`;
   const attacking = myTurn && game.phase === "attack";
+  const deploying = myTurn && game.phase === "deploy";
+  const fortifying = myTurn && game.phase === "fortify";
   const sourceOptions = territories.filter(({ id }) => game.board[id].owner === game.seat && game.board[id].armies > 1);
   const isEnemy = (id: number) => game.board[id].owner !== game.seat;
-  const touchAction = automaticSideways && myTurn && (attacking || game.phase === "fortify");
+  const touchAction = automaticSideways && (attacking || fortifying);
+  const touchDeployment = automaticSideways && deploying;
   const source = touchAction && !sourceOptions.some(({ id }) => id === selectedSource) ? -1
     : !touchAction && attacking && !sourceOptions.some(({ id }) => id === selectedSource)
     ? sourceOptions.find(({ adjacent }) => adjacent.some(isEnemy))?.id ?? sourceOptions[0]?.id ?? -1
     : selectedSource;
-  const targetOptions = territories.filter(({ id }) => attacking
+  const targetOptions = territories.filter(({ id }) => deploying ? game.board[id].owner === game.seat : attacking
     ? territories[source]?.adjacent.includes(id) && isEnemy(id)
     : game.phase === "fortify" && friendlyPath(game, source, id));
-  const target = touchAction && !targetOptions.some(({ id }) => id === selectedTarget) ? -1
+  const target = (touchAction || touchDeployment) && !targetOptions.some(({ id }) => id === selectedTarget) ? -1
     : !touchAction && attacking && !targetOptions.some(({ id }) => id === selectedTarget)
     ? targetOptions[0]?.id ?? -1
     : selectedTarget;
@@ -65,6 +68,15 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const controlsDisabled = pending || (now !== null && now >= game.deadline);
   const occupationMax = occupation ? game.board[occupation.from].armies - 1 : 0;
   const requiredTrade = game.hand.length >= 5;
+  const tradePopup = touchDeployment && game.hand.length >= 3 && (requiredTrade || trading);
+  const hasPopup = tradePopup || (touchDeployment && target >= 0 && game.troops > 0)
+    || (touchAction && (occupation || target >= 0));
+  const phaseControl: { label: string; type: "start" | "done-attacking" | "end" } | undefined = myTurn && !occupation
+    ? game.phase === "waiting" ? { label: "Start turn", type: "start" }
+      : attacking ? { label: "End attacking", type: "done-attacking" }
+      : fortifying ? { label: "End turn", type: "end" }
+      : undefined
+    : undefined;
   const territoryBonusChoices = cards.filter((card) => game.board[card]?.owner === game.seat);
   const diceLimit = Math.min(3, Math.max(1, maxSource));
   const connectedFortification = friendlyPath(game, source, target);
@@ -119,7 +131,11 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         setSource(result.game.board[occupation.to].armies > 1 ? occupation.to : -1);
         setTarget(-1);
       } else if (move.type === "deploy" && "game" in result && result.game.phase === "attack") { setSource(-1); setTarget(-1); }
-      else if (move.type === "trade") { setCards([]); setBonus(-1); }
+      else if (move.type === "trade") { setCards([]); setBonus(-1); setTrading(false); }
+      else if (move.type === "start" || move.type === "done-attacking" || move.type === "fortify" || move.type === "end") {
+        setSource(-1);
+        setTarget(-1);
+      }
     } catch {
       setError("The action could not be confirmed. Check the board before retrying.");
     } finally {
@@ -128,12 +144,20 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   }
 
   function chooseTerritory(id: number) {
-    if (touchAction) {
+    if (touchDeployment) {
+      if (controlsDisabled || tradePopup) return;
+      if (targetOptions.some((option) => option.id === id)) {
+        setError("");
+        setTarget(id);
+      }
+    } else if (touchAction) {
       if (controlsDisabled || occupation) return;
       if (targetOptions.some((option) => option.id === id)) {
+        setError("");
         setTarget(id);
       } else if (sourceOptions.some((option) => option.id === id)
         && (!attacking || territories[id].adjacent.some(isEnemy))) {
+        setError("");
         setSource(id === source ? -1 : id);
         setTarget(-1);
       }
@@ -167,27 +191,55 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     </div>
   );
 
-  return <section className="game-shell" data-sideways={sideways}>
+  const tradeControls = <>
+    <p>The next set is worth {game.trade} armies.</p>
+    {game.hand.map((card) => <label className="card-option" key={card.id}>
+      <input type="checkbox" checked={cards.includes(card.id)} onChange={() => selectCard(card.id)} />
+      {cardLabel(card)}
+    </label>)}
+    {territoryBonusChoices.length > 0 && <TurnPicker label="Territory bonus" sideways={sideways}
+      value={bonus} onChange={setBonus}
+      options={territoryBonusChoices.map((id) => ({ value: id, label: `${territories[id].name} +2` }))} />}
+    <button disabled={cards.length !== 3} onClick={() => void submit({ type: "trade", cards, bonus })}>Trade set</button>
+  </>;
+
+  return <section className="game-shell" data-sideways={sideways} data-map-only={automaticSideways}>
     {!automaticSideways && <button type="button" className="secondary sideways-toggle" onClick={() => setManualSideways(!manualSideways)}>
       {manualSideways ? "Exit sideways mode" : "Sideways mode"}
     </button>}
     <div className="game-columns">
       <div>
-        {touchAction && !occupation && <p className="map-touch-hint" aria-live="polite">
-          {source < 0 ? "Tap one of your territories" : attacking ? "Tap a highlighted enemy territory" : "Tap a highlighted friendly territory"}
-        </p>}
-        <div ref={mapFrame} className="map-frame">
+        <div className="map-frame">
           <WorldMap holdings={game.board} source={occupation?.from ?? source} target={occupation?.to ?? target}
             route={touchAction && game.phase === "fortify" && target >= 0 ? friendlyRoute(game, source, target) : undefined}
-            destinations={touchAction && !occupation ? targetOptions.map(({ id }) => id) : undefined}
-            onSelect={myTurn && !occupation ? chooseTerritory : undefined}>
-            {touchAction && (occupation || target >= 0) && <MapAction frame={mapFrame}
-              from={occupation?.from ?? source} to={occupation?.to ?? target} holdings={game.board}
-              label={occupation ? "Move armies" : attacking ? "Attack" : "Fortify"}
-              onClose={occupation ? undefined : () => setTarget(-1)}>
+            destinations={(touchAction && !occupation) || (touchDeployment && !tradePopup)
+              ? targetOptions.map(({ id }) => id) : undefined}
+            onSelect={myTurn && !occupation && (!automaticSideways || ((touchAction || touchDeployment) && !tradePopup))
+              ? chooseTerritory : undefined}>
+            {automaticSideways && phaseControl && <div className="map-phase-controls">
+              <button type="button" className="secondary" disabled={controlsDisabled}
+                onClick={() => void submit({ type: phaseControl.type })}>{phaseControl.label}</button>
+            </div>}
+            {automaticSideways && error && !hasPopup && <p className="map-error error" role="alert">{error}</p>}
+            {hasPopup && <MapAction key={tradePopup ? "trade" : game.phase}
+              from={tradePopup || touchDeployment ? undefined : occupation?.from ?? source}
+              to={tradePopup ? undefined : occupation?.to ?? target} holdings={game.board}
+              label={tradePopup ? "Trade cards" : touchDeployment ? "Deploy armies" : occupation ? "Move armies" : attacking ? "Attack" : "Fortify"}
+              onClose={occupation || (tradePopup && requiredTrade) ? undefined : () => {
+                setError("");
+                if (tradePopup) setTrading(false);
+                else setTarget(-1);
+              }}>
               {error && <p className="error" role="alert">{error}</p>}
               <fieldset disabled={controlsDisabled}>
-                {occupation ? <ArmyStepper key={`occupy-${occupation.from}-${occupation.to}-${occupationMax}`}
+                {tradePopup ? tradeControls : touchDeployment ? <>
+                  <small>{game.troops} {game.troops === 1 ? "army" : "armies"} available</small>
+                  <ArmyStepper key={`deploy-${target}-${game.troops}`}
+                    minimum={1} maximum={game.troops} initial={game.troops} action="Deploy"
+                    onSubmit={(count) => void submit({ type: "deploy", to: target, count })} />
+                  {game.hand.length >= 3 && <button type="button" className="secondary"
+                    onClick={() => { setError(""); setTrading(true); }}>Trade cards</button>}
+                </> : occupation ? <ArmyStepper key={`occupy-${occupation.from}-${occupation.to}-${occupationMax}`}
                   minimum={occupation.minimum} maximum={occupationMax} initial={occupationMax} action="Move armies"
                   onSubmit={(count) => void submit({ type: "occupy", count })} />
                 : attacking ? <>
@@ -208,31 +260,33 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
             </MapAction>}
           </WorldMap>
         </div>
-        <ul className="region-list" aria-label="Region bonuses">{regions.map((region) => (
-          <li key={region.name}><span className="swatch" style={{ background: region.color }} />{region.name} +{region.bonus}</li>
-        ))}</ul>
-        {(game.board[source] || game.board[target]) && <p className="map-selection">
-          {[source, target].filter((value) => value >= 0).map(holdingLabel).join(" / ")}
-        </p>}
+        {!automaticSideways && <>
+          <ul className="region-list" aria-label="Region bonuses">{regions.map((region) => (
+            <li key={region.name}><span className="swatch" style={{ background: region.color }} />{region.name} +{region.bonus}</li>
+          ))}</ul>
+          {(game.board[source] || game.board[target]) && <p className="map-selection">
+            {[source, target].filter((value) => value >= 0).map(holdingLabel).join(" / ")}
+          </p>}
 
-        <div className="section-heading">
-          <div><h1>{title}</h1><p className="game-phase">{stages[game.phase]}</p></div>
-        </div>
+          <div className="section-heading">
+            <div><h1>{title}</h1><p className="game-phase">{stages[game.phase]}</p></div>
+          </div>
 
-        <ul className="player-list" aria-label="Players">{game.players.map((player, index) => (
-          <li key={player.name} className={game.turn === index && game.phase !== "finished" ? "current-player" : ""}>
-            <span className="swatch" style={{ background: playerColors[index] }} />
-            <strong>{player.name}{index === game.seat && " (you)"}</strong>
-            <span>{player.out ? "Eliminated" : `${player.count} ${player.count === 1 ? "card" : "cards"}`}</span>
-          </li>
-        ))}</ul>
+          <ul className="player-list" aria-label="Players">{game.players.map((player, index) => (
+            <li key={player.name} className={game.turn === index && game.phase !== "finished" ? "current-player" : ""}>
+              <span className="swatch" style={{ background: playerColors[index] }} />
+              <strong>{player.name}{index === game.seat && " (you)"}</strong>
+              <span>{player.out ? "Eliminated" : `${player.count} ${player.count === 1 ? "card" : "cards"}`}</span>
+            </li>
+          ))}</ul>
+        </>}
       </div>
 
-      <aside className="panel turn-panel">
+      {!automaticSideways && <aside className="panel turn-panel">
         <h2>{myTurn ? "Turn controls" : "Game status"}</h2>
         {(!myTurn || game.phase !== "waiting") && timer}
         {!myTurn && <p>{game.phase === "finished" ? title : participant ? "Actions unlock on your turn." : "Watching live."}</p>}
-        {error && !(touchAction && (occupation || target >= 0)) && <p className="error" role="alert">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         {myTurn && <fieldset disabled={pending || (now !== null && now >= game.deadline)}>
           {game.phase === "waiting" && <div className="actions start-turn">
             <button onClick={() => {
@@ -240,7 +294,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
             }}>Start turn</button>
             {timer}
           </div>}
-          {occupation && !touchAction && <form className="stack" onSubmit={(event) => {
+          {occupation && <form className="stack" onSubmit={(event) => {
             event.preventDefault();
             void submit({ type: "occupy", count: Number(new FormData(event.currentTarget).get("armies")) });
           }}>
@@ -266,10 +320,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
               </>}
             </form>}
           </>}
-          {!occupation && touchAction && <button className="secondary" onClick={() => {
-            setSource(-1); setTarget(-1); void submit({ type: attacking ? "done-attacking" : "end" });
-          }}>{attacking ? "Finish attacking" : "End turn"}</button>}
-          {!touchAction && !game.occupation && (game.phase === "attack" || game.phase === "fortify") && <div className="stack">
+          {!occupation && (game.phase === "attack" || game.phase === "fortify") && <div className="stack">
             <TurnPicker label="From" sideways={sideways} value={game.board[source]?.owner === game.seat ? source : -1}
               onChange={(value) => { setSource(value); setTarget(-1); }}
               options={territoryOptions(sourceOptions, attacking && sourceOptions.length ? undefined : attacking ? "" : "Select territory")} />
@@ -302,28 +353,20 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
           </div>}
           {!game.occupation && game.phase === "deploy" && game.hand.length >= 3 && <div className="trade-controls stack">
             <h3>Trade cards</h3>
-            <p>The next set is worth {game.trade} armies.</p>
-            {game.hand.map((card) => <label className="card-option" key={card.id}>
-              <input type="checkbox" checked={cards.includes(card.id)} onChange={() => selectCard(card.id)} />
-              {cardLabel(card)}
-            </label>)}
-            {territoryBonusChoices.length > 0 && <TurnPicker label="Territory bonus" sideways={sideways}
-              value={bonus} onChange={setBonus}
-              options={territoryBonusChoices.map((id) => ({ value: id, label: `${territories[id].name} +2` }))} />}
-            <button disabled={cards.length !== 3} onClick={() => void submit({ type: "trade", cards, bonus })}>Trade set</button>
+            {tradeControls}
           </div>}
         </fieldset>}
         {participant && !(myTurn && game.phase === "deploy" && !game.occupation && game.hand.length >= 3) && <div className="trade-controls">
           <h3>Your cards</h3>
           {game.hand.length ? <ul className="hand">{game.hand.map((card) => <li key={card.id}>{cardLabel(card)}</li>)}</ul> : <p>No cards yet.</p>}
         </div>}
-      </aside>
+      </aside>}
     </div>
-    <details className="panel history">
+    {!automaticSideways && <details className="panel history">
       <summary><h2>Game history</h2></summary>
       <ol reversed tabIndex={0} aria-label="Game history entries">
         {[...game.log].reverse().map((entry, index) => <li key={game.log.length - index}>{entry}</li>)}
       </ol>
-    </details>
+    </details>}
   </section>;
 }
