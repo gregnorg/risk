@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { regions, territories, waterCrossings } from "@/lib/world";
 
 export const playerColors = ["#f2b45d", "#54cfcc", "#eb827a", "#b7a1ff", "#a9d37d", "#f19bca"];
@@ -36,10 +36,13 @@ type MapProps = {
   holdings?: { owner: number | null; armies: number }[];
   source?: number;
   target?: number;
+  children?: ReactNode;
+  route?: number[];
+  destinations?: number[];
   onSelect?: (id: number) => void;
 };
 
-export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
+export function WorldMap({ holdings, source, target, onSelect, children, destinations, route }: MapProps) {
   const clip = useId();
   return <div className="world-map">
     <svg viewBox="0 0 1000 450" role={onSelect ? undefined : "img"} aria-label="World conquest map">
@@ -51,7 +54,8 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
       <rect width="1000" height="450" fill={`url(#${clip}-grid)`} />
       {territories.map((territory) => {
         return <polygon key={territory.id} points={territory.shape}
-          fill={regions[territory.region].color} fillOpacity=".54" stroke="#142a32" strokeWidth="1.5"
+          fill={regions[territory.region].color} fillOpacity={destinations?.includes(territory.id) ? ".88" : ".54"}
+          stroke={destinations?.includes(territory.id) ? "#fff3d8" : "#142a32"} strokeWidth="1.5"
           className={onSelect ? "map-cell" : undefined} onClick={onSelect ? () => onSelect(territory.id) : undefined} />;
       })}
       <g pointerEvents="none">
@@ -60,6 +64,15 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
           return <path key={`${a}-${b}`} d={legs.map((leg) => `M${leg}`).join(" ")}
             fill="none" stroke={linked ? "#fff3d8" : "#dfdfc6"} strokeOpacity={linked ? ".9" : ".65"}
             strokeWidth={linked ? 2 : 1.25} strokeDasharray="3 3" />;
+        })}
+        {route?.slice(1).map((to, index) => {
+          const from = route[index];
+          const crossing = waterCrossings.find(([a, b]) => (a === from && b === to) || (a === to && b === from));
+          const start = territories[from];
+          const end = territories[to];
+          const path = crossing ? crossing.slice(2).map((leg) => `M${leg}`).join(" ")
+            : `M${start.x},${start.y} L${end.x},${end.y}`;
+          return <path key={to} d={path} fill="none" stroke="#fff3d8" strokeWidth="3" strokeDasharray="5 3" />;
         })}
         <path d={coastline} fill="none" stroke="#92a6a8" strokeOpacity=".7" strokeWidth="2" strokeLinecap="round" />
       </g>
@@ -100,5 +113,6 @@ export function WorldMap({ holdings, source, target, onSelect }: MapProps) {
         </div>;
       })}
     </div>
+    {children}
   </div>;
 }

@@ -107,18 +107,26 @@ export const territories = points.map(([name, x, y, region, shape, isIsland], id
   adjacent: connections.flatMap(([a, b]) => a === id ? [b] : b === id ? [a] : []),
 }));
 
-export function friendlyPath(game: { board: { owner: number | null }[]; turn: number }, from: number, to: number) {
-  if (from === to || game.board[from]?.owner !== game.turn || game.board[to]?.owner !== game.turn) return false;
-  const visited = new Set([from]);
+export function friendlyRoute(game: { board: { owner: number | null }[]; turn: number }, from: number, to: number) {
+  if (from === to || game.board[from]?.owner !== game.turn || game.board[to]?.owner !== game.turn) return [];
+  const previous = new Map([[from, -1]]);
   const queue = [from];
   for (const id of queue) {
-    if (id === to) return true;
+    if (id === to) {
+      const route = [to];
+      while (route[0] !== from) route.unshift(previous.get(route[0])!);
+      return route;
+    }
     for (const next of territories[id].adjacent) {
-      if (game.board[next].owner === game.turn && !visited.has(next)) {
-        visited.add(next);
+      if (game.board[next].owner === game.turn && !previous.has(next)) {
+        previous.set(next, id);
         queue.push(next);
       }
     }
   }
-  return false;
+  return [];
+}
+
+export function friendlyPath(game: { board: { owner: number | null }[]; turn: number }, from: number, to: number) {
+  return friendlyRoute(game, from, to).length > 0;
 }

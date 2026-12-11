@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
-import { friendlyPath, regions, territories } from "@/lib/world";
+import { friendlyPath, friendlyRoute, regions, territories } from "@/lib/world";
+import { MapAction, ArmyStepper } from "./map-action";
 import { armyOptions, TurnPicker } from "./turn-picker";
 import { useHydrated } from "./use-hydrated";
 import { playerColors, WorldMap } from "./world-map";
@@ -30,6 +31,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const hydrated = useHydrated();
   const automaticSideways = appleMobile || (hydrated && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const sideways = automaticSideways || manualSideways;
+  const mapFrame = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState<number | null>(null);
   const [selectedSource, setSource] = useState(-1);
   const [selectedTarget, setTarget] = useState(-1);
@@ -46,17 +48,21 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const attacking = myTurn && game.phase === "attack";
   const sourceOptions = territories.filter(({ id }) => game.board[id].owner === game.seat && game.board[id].armies > 1);
   const isEnemy = (id: number) => game.board[id].owner !== game.seat;
-  const source = attacking && !sourceOptions.some(({ id }) => id === selectedSource)
+  const touchAction = automaticSideways && myTurn && (attacking || game.phase === "fortify");
+  const source = touchAction && !sourceOptions.some(({ id }) => id === selectedSource) ? -1
+    : !touchAction && attacking && !sourceOptions.some(({ id }) => id === selectedSource)
     ? sourceOptions.find(({ adjacent }) => adjacent.some(isEnemy))?.id ?? sourceOptions[0]?.id ?? -1
     : selectedSource;
   const targetOptions = territories.filter(({ id }) => attacking
     ? territories[source]?.adjacent.includes(id) && isEnemy(id)
     : game.phase === "fortify" && friendlyPath(game, source, id));
-  const target = attacking && !targetOptions.some(({ id }) => id === selectedTarget)
+  const target = touchAction && !targetOptions.some(({ id }) => id === selectedTarget) ? -1
+    : !touchAction && attacking && !targetOptions.some(({ id }) => id === selectedTarget)
     ? targetOptions[0]?.id ?? -1
     : selectedTarget;
   const maxSource = (game.board[source]?.armies ?? 1) - 1;
   const occupation = game.occupation;
+  const controlsDisabled = pending || (now !== null && now >= game.deadline);
   const occupationMax = occupation ? game.board[occupation.from].armies - 1 : 0;
   const requiredTrade = game.hand.length >= 5;
   const territoryBonusChoices = cards.filter((card) => game.board[card]?.owner === game.seat);
@@ -110,9 +116,9 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
       }
       if (result.error) setError(result.error);
       else if (move.type === "occupy" && occupation && "game" in result && result.game.phase !== "finished") {
-        if (result.game.board[occupation.to].armies > 1) setSource(occupation.to);
+        setSource(result.game.board[occupation.to].armies > 1 ? occupation.to : -1);
         setTarget(-1);
-      } else if (move.type === "deploy" && "game" in result && result.game.phase === "attack") setTarget(-1);
+      } else if (move.type === "deploy" && "game" in result && result.game.phase === "attack") { setSource(-1); setTarget(-1); }
       else if (move.type === "trade") { setCards([]); setBonus(-1); }
     } catch {
       setError("The action could not be confirmed. Check the board before retrying.");
@@ -122,7 +128,16 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   }
 
   function chooseTerritory(id: number) {
-    if (game.phase === "deploy") {
+    if (touchAction) {
+      if (controlsDisabled || occupation) return;
+      if (targetOptions.some((option) => option.id === id)) {
+        setTarget(id);
+      } else if (sourceOptions.some((option) => option.id === id)
+        && (!attacking || territories[id].adjacent.some(isEnemy))) {
+        setSource(id === source ? -1 : id);
+        setTarget(-1);
+      }
+    } else if (game.phase === "deploy") {
       setTarget(id);
     } else if (attacking) {
       if (sourceOptions.some((option) => option.id === id)) {
@@ -158,8 +173,40 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     </button>}
     <div className="game-columns">
       <div>
-        <div className="map-frame">
-          <WorldMap holdings={game.board} source={game.occupation?.from ?? source} target={game.occupation?.to ?? target} onSelect={chooseTerritory} />
+        {touchAction && !occupation && <p className="map-touch-hint" aria-live="polite">
+          {source < 0 ? "Tap one of your territories" : attacking ? "Tap a highlighted enemy territory" : "Tap a highlighted friendly territory"}
+        </p>}
+        <div ref={mapFrame} className="map-frame">
+          <WorldMap holdings={game.board} source={occupation?.from ?? source} target={occupation?.to ?? target}
+            route={touchAction && game.phase === "fortify" && target >= 0 ? friendlyRoute(game, source, target) : undefined}
+            destinations={touchAction && !occupation ? targetOptions.map(({ id }) => id) : undefined}
+            onSelect={myTurn && !occupation ? chooseTerritory : undefined}>
+            {touchAction && (occupation || target >= 0) && <MapAction frame={mapFrame}
+              from={occupation?.from ?? source} to={occupation?.to ?? target} holdings={game.board}
+              label={occupation ? "Move armies" : attacking ? "Attack" : "Fortify"}
+              onClose={occupation ? undefined : () => setTarget(-1)}>
+              {error && <p className="error" role="alert">{error}</p>}
+              <fieldset disabled={controlsDisabled}>
+                {occupation ? <ArmyStepper key={`occupy-${occupation.from}-${occupation.to}-${occupationMax}`}
+                  minimum={occupation.minimum} maximum={occupationMax} initial={occupationMax} action="Move armies"
+                  onSubmit={(count) => void submit({ type: "occupy", count })} />
+                : attacking ? <>
+                  <div className="map-action-row" role="group" aria-label="Attack dice">
+                    <span>Dice</span>
+                    {armyOptions(1, diceLimit).map(({ value }) => <button type="button" className="secondary"
+                      key={value} aria-pressed={Math.min(dice, diceLimit) === value} onClick={() => setDice(value)}>{value}</button>)}
+                  </div>
+                  <div className="map-action-row">
+                    <button onClick={() => void submit({ type: "attack", from: source, to: target, dice: Math.min(dice, diceLimit), auto: false })}>Attack</button>
+                    <button className="secondary" disabled={maxSource < 3}
+                      onClick={() => void submit({ type: "attack", from: source, to: target, dice: 3, auto: true })}>Auto attack</button>
+                  </div>
+                </> : <ArmyStepper key={`fortify-${source}-${target}-${maxSource}`}
+                  minimum={1} maximum={maxSource} initial={1} action="Fortify and end turn"
+                  onSubmit={(count) => void submit({ type: "fortify", from: source, to: target, count })} />}
+              </fieldset>
+            </MapAction>}
+          </WorldMap>
         </div>
         <ul className="region-list" aria-label="Region bonuses">{regions.map((region) => (
           <li key={region.name}><span className="swatch" style={{ background: region.color }} />{region.name} +{region.bonus}</li>
@@ -185,7 +232,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         <h2>{myTurn ? "Turn controls" : "Game status"}</h2>
         {(!myTurn || game.phase !== "waiting") && timer}
         {!myTurn && <p>{game.phase === "finished" ? title : participant ? "Actions unlock on your turn." : "Watching live."}</p>}
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && !(touchAction && (occupation || target >= 0)) && <p className="error" role="alert">{error}</p>}
         {myTurn && <fieldset disabled={pending || (now !== null && now >= game.deadline)}>
           {game.phase === "waiting" && <div className="actions start-turn">
             <button onClick={() => {
@@ -193,7 +240,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
             }}>Start turn</button>
             {timer}
           </div>}
-          {occupation && <form className="stack" onSubmit={(event) => {
+          {occupation && !touchAction && <form className="stack" onSubmit={(event) => {
             event.preventDefault();
             void submit({ type: "occupy", count: Number(new FormData(event.currentTarget).get("armies")) });
           }}>
@@ -219,7 +266,10 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
               </>}
             </form>}
           </>}
-          {!game.occupation && (game.phase === "attack" || game.phase === "fortify") && <div className="stack">
+          {!occupation && touchAction && <button className="secondary" onClick={() => {
+            setSource(-1); setTarget(-1); void submit({ type: attacking ? "done-attacking" : "end" });
+          }}>{attacking ? "Finish attacking" : "End turn"}</button>}
+          {!touchAction && !game.occupation && (game.phase === "attack" || game.phase === "fortify") && <div className="stack">
             <TurnPicker label="From" sideways={sideways} value={game.board[source]?.owner === game.seat ? source : -1}
               onChange={(value) => { setSource(value); setTarget(-1); }}
               options={territoryOptions(sourceOptions, attacking && sourceOptions.length ? undefined : attacking ? "" : "Select territory")} />

@@ -219,3 +219,23 @@ fieldset > p { margin: 0; }
 
 .game-shell[data-sideways="true"] .turn-picker-native { display: none; }
 .game-shell[data-sideways="true"] .turn-picker-inline { display: block; }
+
+.map-touch-hint { margin: 0 0 .5rem; }
+.map-action {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  display: grid;
+  gap: .35rem;
+  padding: .6rem;
+  border: 1px solid var(--gold);
+  border-radius: .65rem;
+  background: var(--surface);
+  box-shadow: 0 .35rem 1rem #0008;
+}
+.map-action-heading, .map-action-row { display: flex; gap: .35rem; align-items: center; }
+.map-action-heading { justify-content: space-between; }
+.map-action fieldset { display: grid; gap: .35rem; }
+.map-action button { min-height: 44px; min-width: 44px; padding: .35rem .55rem; }
+.map-action button[aria-pressed="true"] { border-color: var(--gold); }
+.map-action output { min-width: 2ch; text-align: center; }
