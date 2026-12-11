@@ -127,7 +127,10 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         }
       }
       if (result.error) setError(result.error);
-      else if (move.type === "occupy" && occupation && "game" in result && result.game.phase !== "finished") {
+      else if (automaticSideways && (move.type === "deploy" || move.type === "occupy")) {
+        setSource(-1);
+        setTarget(-1);
+      } else if (move.type === "occupy" && occupation && "game" in result && result.game.phase !== "finished") {
         setSource(result.game.board[occupation.to].armies > 1 ? occupation.to : -1);
         setTarget(-1);
       } else if (move.type === "deploy" && "game" in result && result.game.phase === "attack") { setSource(-1); setTarget(-1); }
