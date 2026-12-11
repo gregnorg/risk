@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
@@ -290,6 +291,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
             <summary>Your cards ({game.hand.length})</summary>
             <ul className="hand">{game.hand.map((card) => <li key={card.id}>{cardLabel(card)}</li>)}</ul>
           </details>}
+          {automaticSideways && <Link className="back-to-games" href="/games">← My games</Link>}
         </div>
       </div>
 
