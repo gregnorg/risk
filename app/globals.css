@@ -233,7 +233,7 @@ html:has(.game-shell) { overflow: hidden; }
 }
 .turn-clock { font-variant-numeric: tabular-nums; color: var(--muted); }
 .map-phase-controls strong { color: var(--gold); }
-.map-sidebar button, .map-menu button, .map-menu a {
+.map-sidebar button, .map-menu button {
   min-height: 44px;
   padding: .4rem;
   font-size: .9rem;
@@ -260,8 +260,23 @@ html:has(.game-shell) { overflow: hidden; }
   border-radius: .65rem;
   box-shadow: 0 .35rem 1rem #0008;
 }
-.map-menu:has(a) { width: min(15rem, 100%); }
-.map-menu a { display: flex; align-items: center; justify-content: center; color: var(--gold); }
+.map-menu[aria-label="Menu"] { width: min(15rem, 100%); }
+.chat-marker {
+  display: inline-block;
+  width: .65rem;
+  height: .65rem;
+  margin-left: .35rem;
+  border-radius: 50%;
+  background: var(--gold);
+}
+.map-menu[aria-label="Chat"] { grid-template-rows: auto auto auto minmax(0, 1fr); }
+.chat-form { display: flex; gap: .5rem; }
+.chat-form input { min-width: 0; flex: 1; font-size: 1rem; }
+.chat-messages { grid-row: 4; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+.chat-messages article { padding: .55rem 0; border-top: 1px solid var(--border); }
+.chat-messages strong { color: var(--gold); }
+.chat-messages time { font-size: .8rem; margin-left: .55rem; color: var(--muted); }
+.chat-messages article div { white-space: pre-wrap; margin-top: .2rem; }
 .map-menu .player-list { display: grid; margin-bottom: .5rem; font-size: .9rem; }
 .map-menu ol { margin: 0; padding-left: 2rem; overflow: auto; }
 .map-menu li { padding-block: .35rem; }

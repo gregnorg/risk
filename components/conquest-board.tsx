@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { GameChat, useUnreadChat } from "./game-chat";
 import { useEffect, useState } from "react";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
@@ -23,7 +24,8 @@ function remaining(deadline: number, now: number) {
 
 export function ConquestBoard({ id, initial, appleMobile }: { id: string; initial: Snapshot; appleMobile: boolean }) {
   const [snapshot, setSnapshot] = useState(initial);
-  const [menu, setMenu] = useState<"Menu" | "Player stats" | "Game history" | null>(null);
+  const router = useRouter();
+  const [menu, setMenu] = useState<"Menu" | "Chat" | "Player stats" | "Game history" | null>(null);
   const hydrated = useHydrated();
   const sideways = appleMobile || (hydrated && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const [now, setNow] = useState<number | null>(null);
@@ -36,6 +38,9 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const { game, revision } = snapshot;
+  const participant = game.seat >= 0;
+  const { unread, setUnread } = useUnreadChat(id, participant && menu !== "Chat");
+  const marker = unread && <span className="chat-marker" role="img" aria-label="Unread chat messages" />;
   const myTurn = game.turn === game.seat && game.phase !== "finished";
   const title = game.phase === "finished" ? game.winner === null ? "Game ended" : `${game.players[game.winner].name} conquered the world`
     : myTurn ? "Your turn" : `${game.players[game.turn].name}’s turn`;
@@ -195,21 +200,23 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
           onClick={() => void submit({ type: phaseControl.type })}>{phaseControl.label}</button>}
       </div>
       <button type="button" className="secondary" aria-expanded={!!menu}
-        onClick={() => setMenu(menu ? null : "Menu")}>{menu ? "Close" : "Menu"}</button>
+        onClick={() => setMenu(menu ? null : "Menu")}>{menu ? "Close" : "Menu"}{marker}</button>
     </aside>
     {menu && <div className="map-menu-layer" onClick={() => setMenu(null)}
       onKeyDown={(event) => { if (event.key === "Escape") setMenu(null); }}>
       <section className="map-menu" aria-label={menu} onClick={(event) => event.stopPropagation()}>
         {menu === "Menu" ? <>
           <button autoFocus className="secondary" onClick={() => setMenu("Player stats")}>Player stats</button>
-          <Link href="/games">Back to my games</Link>
+          <button className="secondary" disabled={!participant} title={participant ? undefined : "Players only"}
+            onClick={() => setMenu("Chat")}>Chat{marker}</button>
           <button className="secondary" onClick={() => setMenu("Game history")}>Game history</button>
+          <button className="secondary" onClick={() => router.push("/games")}>Back to my games</button>
         </> : <>
           <div className="map-action-heading">
             <h2>{menu}</h2>
             <button autoFocus className="secondary" onClick={() => setMenu("Menu")}>Back</button>
           </div>
-          {menu === "Player stats" ? playerStats : history}
+          {menu === "Player stats" ? playerStats : menu === "Chat" ? (participant && <GameChat id={id} setUnread={setUnread} />) : history}
         </>}
       </section>
     </div>}

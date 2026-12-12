@@ -40,3 +40,15 @@ CREATE TABLE IF NOT EXISTS turn_push_subscription (
   last_count integer NOT NULL,
   retry_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE conquest_player ADD COLUMN IF NOT EXISTS chat_read_id integer NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS conquest_message (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  game_id uuid NOT NULL,
+  user_id text NOT NULL,
+  body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 1000),
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (game_id, user_id) REFERENCES conquest_player(game_id, user_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS conquest_message_game ON conquest_message (game_id, id DESC);
