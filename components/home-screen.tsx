@@ -92,7 +92,7 @@ async function setBadge(count: number) {
 
 export function HomeScreenOrientation() {
   useEffect(() => {
-    if (!installed()) return;
+    if (!installedOnApple()) return;
     const orientation = screen.orientation as (ScreenOrientation & {
       lock?: (value: "landscape") => Promise<void>;
     }) | undefined;
