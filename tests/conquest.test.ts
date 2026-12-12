@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { advanceCompletedDeployment, advanceExpired, gameView, newGame, play, reinforcement, tradeValue, validSet } from "../lib/conquest.ts";
-import { connections, regions, territories, waterCrossings } from "../lib/world.ts";
+import { connections, fortifySources, regions, territories, waterCrossings } from "../lib/world.ts";
 
 const hour = 3_600_000;
 const users = Array.from({ length: 6 }, (_, i) => ({ id: `user-${i}`, name: `Player ${i}` }));
@@ -239,4 +239,18 @@ test("fortification follows a friendly chain and ends the turn after one move", 
   assert.equal(game.board[to].armies, 5);
   assert.equal(game.turn, 1);
   assert.equal(game.phase, "waiting");
+});
+
+test("fortify sources need a spare army and a friendly neighbor", () => {
+  const game = setup();
+  game.phase = "fortify";
+  game.board.forEach((holding) => { holding.owner = 1; holding.armies = 3; });
+  const origin = territories[0];
+  const neighbor = origin.adjacent[0];
+  game.board[origin.id].owner = game.turn;
+  assert.deepEqual(fortifySources(game), []);
+  game.board[neighbor] = { owner: game.turn, armies: 1 };
+  assert.deepEqual(fortifySources(game), [origin]);
+  game.board[neighbor].armies = 2;
+  assert.deepEqual(fortifySources(game), [origin, territories[neighbor]]);
 });

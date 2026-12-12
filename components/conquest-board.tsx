@@ -5,7 +5,7 @@ import { GameChat, useUnreadChat } from "./game-chat";
 import { useEffect, useState } from "react";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
-import { friendlyPath, friendlyRoute, regions, territories } from "@/lib/world";
+import { fortifySources, friendlyPath, friendlyRoute, regions, territories } from "@/lib/world";
 import { MapAction, ArmyStepper } from "./map-action";
 import { armyOptions, TurnPicker } from "./turn-picker";
 import { useHydrated } from "./use-hydrated";
@@ -47,7 +47,8 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const attacking = myTurn && game.phase === "attack";
   const deploying = myTurn && game.phase === "deploy";
   const fortifying = myTurn && game.phase === "fortify";
-  const sourceOptions = territories.filter(({ id }) => game.board[id].owner === game.seat && game.board[id].armies > 1);
+  const sourceOptions = fortifying ? fortifySources(game)
+    : territories.filter(({ id }) => game.board[id].owner === game.seat && game.board[id].armies > 1);
   const isEnemy = (id: number) => game.board[id].owner !== game.seat;
   const moving = attacking || fortifying;
   const source = moving && sourceOptions.some(({ id }) => id === selectedSource) ? selectedSource : -1;
@@ -224,7 +225,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
       <WorldMap holdings={game.board} source={occupation?.from ?? source} target={occupation?.to ?? target}
         route={fortifying && target >= 0 ? friendlyRoute(game, source, target) : undefined}
         destinations={(moving && !occupation) || (deploying && !tradePopup)
-          ? targetOptions.map(({ id }) => id) : undefined}
+          ? (fortifying && source < 0 ? sourceOptions : targetOptions).map(({ id }) => id) : undefined}
         onSelect={(moving || deploying) && !occupation && !tradePopup
           ? chooseTerritory : undefined}>
         {error && !hasPopup && <p className="map-error error" role="alert">{error}</p>}

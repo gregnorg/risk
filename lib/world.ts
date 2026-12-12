@@ -130,3 +130,10 @@ export function friendlyRoute(game: { board: { owner: number | null }[]; turn: n
 export function friendlyPath(game: { board: { owner: number | null }[]; turn: number }, from: number, to: number) {
   return friendlyRoute(game, from, to).length > 0;
 }
+
+export function fortifySources(game: { board: { owner: number | null; armies: number }[]; turn: number }) {
+  // Every friendly route must start with a friendly neighbor.
+  return territories.filter(({ id, adjacent }) =>
+    game.board[id].owner === game.turn && game.board[id].armies > 1 &&
+    adjacent.some((next) => game.board[next].owner === game.turn));
+}
