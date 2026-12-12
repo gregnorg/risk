@@ -249,43 +249,61 @@ html:has(.game-shell[data-map-only="true"]) { overflow: hidden; }
   min-width: 0;
 }
 .game-shell[data-map-only="true"] .game-columns > div {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(6rem, 14cqi, 8rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.map-sidebar {
   display: flex;
   flex-direction: column;
-}
-.game-shell[data-map-only="true"] .player-summary {
-  flex: none;
-  max-height: 24%;
+  justify-content: space-between;
   overflow: auto;
-  padding: .35rem .5rem;
-  font-size: .8rem;
-}
-.game-shell[data-map-only="true"] .player-list { margin: 0; gap: .3rem; }
-.game-shell[data-map-only="true"] .player-list li { padding: .25rem .45rem; }
-.player-summary .back-to-games {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding-inline: .5rem;
-  color: var(--gold);
-  font-weight: 600;
-}
-.map-phase-controls strong {
-  display: block;
-  width: fit-content;
-  padding: .2rem .5rem;
+  padding: .5rem .35rem;
+  gap: .5rem;
   background: var(--surface);
-  color: var(--gold);
-  border-radius: .35rem;
-  margin-bottom: .2rem;
-  pointer-events: none;
+  border-right: 1px solid var(--border);
 }
 .map-phase-controls {
-  position: absolute;
-  z-index: 1;
-  left: 8px;
-  bottom: 8px;
+  display: grid;
+  text-align: center;
+  gap: .45rem;
+  overflow-wrap: anywhere;
+  font-size: .9rem;
 }
-.map-phase-controls button { min-height: 44px; }
+.map-phase-controls strong { color: var(--gold); }
+.map-sidebar button, .map-menu button, .map-menu a {
+  min-height: 44px;
+  padding: .4rem;
+  font-size: .9rem;
+}
+.map-menu-layer {
+  position: absolute;
+  grid-column: 2;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: end;
+  background: #0005;
+  padding: .5rem;
+}
+.map-menu {
+  display: grid;
+  gap: .5rem;
+  width: min(26rem, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: .75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  box-shadow: 0 .35rem 1rem #0008;
+}
+.map-menu:has(a) { width: min(15rem, 100%); }
+.map-menu a { display: flex; align-items: center; justify-content: center; color: var(--gold); }
+.map-menu .player-list { display: grid; margin-bottom: .5rem; font-size: .9rem; }
+.map-menu ol { margin: 0; padding-left: 2rem; overflow: auto; }
+.map-menu li { padding-block: .35rem; }
 .map-error {
   position: absolute;
   z-index: 1;

@@ -29,6 +29,7 @@ function remaining(deadline: number, now: number) {
 export function ConquestBoard({ id, initial, appleMobile }: { id: string; initial: Snapshot; appleMobile: boolean }) {
   const [snapshot, setSnapshot] = useState(initial);
   const [manualSideways, setManualSideways] = useState(false);
+  const [menu, setMenu] = useState<"Menu" | "Player stats" | "Game history" | null>(null);
   const hydrated = useHydrated();
   const automaticSideways = appleMobile || (hydrated && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const sideways = automaticSideways || manualSideways;
@@ -73,8 +74,8 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const hasPopup = tradePopup || (touchDeployment && target >= 0 && game.troops > 0)
     || (touchAction && (occupation || target >= 0));
   const phaseControl: { label: string; type: "start" | "done-attacking" | "end" } | undefined = myTurn && !occupation
-    ? game.phase === "waiting" ? { label: "Start turn", type: "start" }
-      : attacking ? { label: "End attacking", type: "done-attacking" }
+    ? game.phase === "waiting" ? { label: game.roundTurn === 0 ? "Start game" : "Start turn", type: "start" }
+      : attacking ? { label: "End attack", type: "done-attacking" }
       : fortifying ? { label: "End turn", type: "end" }
       : undefined
     : undefined;
@@ -207,24 +208,68 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     <button disabled={cards.length !== 3} onClick={() => void submit({ type: "trade", cards, bonus })}>Trade set</button>
   </>;
 
+  const playerStats = (
+    <div className="player-summary">
+      <ul className="player-list" aria-label="Players">{game.players.map((player, index) => (
+        <li key={index} className={game.turn === index && game.phase !== "finished" ? "current-player" : ""}>
+          <span className="swatch" style={{ background: playerColors[index] }} />
+          <strong>{player.name}{index === game.seat && " (you)"}</strong>
+          <span>{player.out ? "Eliminated" : `${player.count} ${player.count === 1 ? "card" : "cards"}`}</span>
+          {!player.out && game.phase !== "finished" && <span>+{player.nextArmies} armies next turn</span>}
+        </li>
+      ))}</ul>
+      {automaticSideways && game.hand.length > 0 && <details>
+        <summary>Your cards ({game.hand.length})</summary>
+        <ul className="hand">{game.hand.map((card) => <li key={card.id}>{cardLabel(card)}</li>)}</ul>
+      </details>}
+    </div>
+  );
+  const history = (
+      <ol reversed tabIndex={0} aria-label="Game history entries">
+        {[...game.log].reverse().map((entry, index) => <li key={game.log.length - index}>{entry}</li>)}
+      </ol>
+  );
+
   return <section className="game-shell" data-sideways={sideways} data-map-only={automaticSideways}>
     {!automaticSideways && <button type="button" className="secondary sideways-toggle" onClick={() => setManualSideways(!manualSideways)}>
       {manualSideways ? "Exit sideways mode" : "Sideways mode"}
     </button>}
     <div className="game-columns">
       <div>
-        <div className="map-frame">
+        {automaticSideways && <aside className="map-sidebar" aria-label="Game controls">
+          <div className="map-phase-controls">
+            <strong>{game.phase === "waiting" ? "Waiting" : deploying ? "Deploy" : stages[game.phase]}</strong>
+            {!myTurn && <span>{title}</span>}
+            {deploying && <span>{game.troops} left</span>}
+            {phaseControl && <button type="button" disabled={controlsDisabled || !!menu}
+              onClick={() => void submit({ type: phaseControl.type })}>{phaseControl.label}</button>}
+          </div>
+          <button type="button" className="secondary" aria-expanded={!!menu}
+            onClick={() => setMenu(menu ? null : "Menu")}>{menu ? "Close" : "Menu"}</button>
+        </aside>}
+        {automaticSideways && menu && <div className="map-menu-layer" onClick={() => setMenu(null)}
+          onKeyDown={(event) => { if (event.key === "Escape") setMenu(null); }}>
+          <section className="map-menu" aria-label={menu} onClick={(event) => event.stopPropagation()}>
+            {menu === "Menu" ? <>
+              <button autoFocus className="secondary" onClick={() => setMenu("Player stats")}>Player stats</button>
+              <Link href="/games">Back to my games</Link>
+              <button className="secondary" onClick={() => setMenu("Game history")}>Game history</button>
+            </> : <>
+              <div className="map-action-heading">
+                <h2>{menu}</h2>
+                <button autoFocus className="secondary" onClick={() => setMenu("Menu")}>Back</button>
+              </div>
+              {menu === "Player stats" ? playerStats : history}
+            </>}
+          </section>
+        </div>}
+        <div className="map-frame" inert={automaticSideways && !!menu}>
           <WorldMap holdings={game.board} source={occupation?.from ?? source} target={occupation?.to ?? target}
             route={touchAction && game.phase === "fortify" && target >= 0 ? friendlyRoute(game, source, target) : undefined}
             destinations={(touchAction && !occupation) || (touchDeployment && !tradePopup)
               ? targetOptions.map(({ id }) => id) : undefined}
             onSelect={myTurn && !occupation && (!automaticSideways || ((touchAction || touchDeployment) && !tradePopup))
               ? chooseTerritory : undefined}>
-            {automaticSideways && (phaseControl || deploying || attacking) && <div className="map-phase-controls">
-              {game.phase !== "waiting" && <strong>{deploying ? "Deploy" : stages[game.phase]}</strong>}
-              {phaseControl && <button type="button" className="secondary" disabled={controlsDisabled}
-                onClick={() => void submit({ type: phaseControl.type })}>{phaseControl.label}</button>}
-            </div>}
             {automaticSideways && error && !hasPopup && <p className="map-error error" role="alert">{error}</p>}
             {hasPopup && <MapAction key={tradePopup ? "trade" : game.phase}
               from={tradePopup || touchDeployment ? undefined : occupation?.from ?? source}
@@ -278,21 +323,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
           </div>
 
         </>}
-        <div className="player-summary">
-          <ul className="player-list" aria-label="Players">{game.players.map((player, index) => (
-            <li key={index} className={game.turn === index && game.phase !== "finished" ? "current-player" : ""}>
-              <span className="swatch" style={{ background: playerColors[index] }} />
-              <strong>{player.name}{index === game.seat && " (you)"}</strong>
-              <span>{player.out ? "Eliminated" : `${player.count} ${player.count === 1 ? "card" : "cards"}`}</span>
-              {!player.out && game.phase !== "finished" && <span>+{player.nextArmies} armies next turn</span>}
-            </li>
-          ))}</ul>
-          {automaticSideways && game.hand.length > 0 && <details>
-            <summary>Your cards ({game.hand.length})</summary>
-            <ul className="hand">{game.hand.map((card) => <li key={card.id}>{cardLabel(card)}</li>)}</ul>
-          </details>}
-          {automaticSideways && <Link className="back-to-games" href="/games">← My games</Link>}
-        </div>
+        {!automaticSideways && playerStats}
       </div>
 
       {!automaticSideways && <aside className="panel turn-panel">
@@ -377,9 +408,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     </div>
     {!automaticSideways && <details className="panel history">
       <summary><h2>Game history</h2></summary>
-      <ol reversed tabIndex={0} aria-label="Game history entries">
-        {[...game.log].reverse().map((entry, index) => <li key={game.log.length - index}>{entry}</li>)}
-      </ol>
+      {history}
     </details>}
   </section>;
 }

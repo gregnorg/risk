@@ -25,7 +25,6 @@ export function MapAction({ from, to, holdings, label, onClose, children }: MapA
     const element = popup.current;
     const map = element?.parentElement;
     if (!element || !map) return;
-    const phaseControls = map.querySelector<HTMLElement>(".map-phase-controls");
 
     function position() {
       if (!element || !map) return;
@@ -44,11 +43,6 @@ export function MapAction({ from, to, holdings, label, onClose, children }: MapA
           top: Math.min(...ys) - gap, bottom: Math.max(...ys) + gap,
         }];
       });
-      if (phaseControls) protectedAreas.push({
-        left: phaseControls.offsetLeft - gap, right: phaseControls.offsetLeft + phaseControls.offsetWidth + gap,
-        top: phaseControls.offsetTop - gap, bottom: phaseControls.offsetTop + phaseControls.offsetHeight + gap,
-      });
-
       const destination = to === undefined ? undefined : territories[to];
       const x = destination ? destination.x * width / 1000 : width / 2;
       const y = destination ? destination.y * height / 450 : height / 2;
@@ -79,7 +73,6 @@ export function MapAction({ from, to, holdings, label, onClose, children }: MapA
     const observer = new ResizeObserver(position);
     observer.observe(map);
     observer.observe(element);
-    if (phaseControls) observer.observe(phaseControls);
     return () => observer.disconnect();
   }, [from, to]);
 
