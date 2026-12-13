@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { GameChat, useUnreadChat } from "./game-chat";
 import { useEffect, useState } from "react";
+import { sendMove } from "@/lib/recover-move";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
 import { fortifySources, friendlyPath, friendlyRoute, regions, territories } from "@/lib/world";
@@ -36,7 +37,10 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const [bonus, setBonus] = useState(-1);
   const [trading, setTrading] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const [message, setError] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState<number | null>(null);
+  const error = message || (unconfirmed === snapshot.revision
+    ? "Move unconfirmed. Check your connection and refresh the board before retrying." : "");
   const { game, revision } = snapshot;
   const participant = game.seat >= 0;
   const { unread, setUnread } = useUnreadChat(id, participant && menu !== "Chat");
@@ -105,9 +109,14 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   async function submit(move: Move) {
     if (pending) return;
     setPending(true);
+    setUnconfirmed(null);
     setError("");
     try {
-      const result = await makeMove(id, revision, move);
+      const result = await sendMove(revision, (expected) => makeMove(id, expected, move), async (): Promise<Snapshot> => {
+        const response = await fetch(`/api/conquest/${id}`, { cache: "no-store" });
+        if (!response.ok) throw new Error("Unable to refresh game");
+        return response.json();
+      });
       if ("game" in result) {
         setSnapshot((current) => result.revision >= current.revision ? result : current);
         if (result.game.turn !== game.turn || result.game.phase === "finished") {
@@ -121,7 +130,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         setTarget(-1);
       }
     } catch {
-      setError("The action could not be confirmed. Check the board before retrying.");
+      setUnconfirmed(revision);
     } finally {
       setPending(false);
     }
