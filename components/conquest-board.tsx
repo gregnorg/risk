@@ -262,7 +262,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
                   onClick={() => void submit({ type: "attack", from: source, to: target, dice: 3, auto: true })}>Auto attack</button>
               </div>
             </> : <ArmyStepper key={`fortify-${source}-${target}-${maxSource}`}
-              minimum={1} maximum={maxSource} initial={1} action="Fortify and end turn"
+              minimum={1} maximum={maxSource} initial={maxSource} action="Fortify and end turn"
               onSubmit={(count) => void submit({ type: "fortify", from: source, to: target, count })} />}
           </fieldset>
         </MapAction>}
