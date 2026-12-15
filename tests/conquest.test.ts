@@ -359,3 +359,27 @@ test("deletion resolves pending occupation and skips all deleted players without
   assert.equal(game.phase, "finished");
   assert.equal(game.winner, null);
 });
+
+test("color cards sort without changing the hand and all colors share escalating payouts", () => {
+  const game = setup();
+  const player = game.players[0];
+  player.cards = [43, 2, 1, 0, 42];
+  const view = gameView(game, player.id);
+  assert.deepEqual(view.hand.map(card => card.symbol), ["Red", "Green", "Blue", "Wild", "Wild"]);
+  assert.deepEqual(player.cards, [43, 2, 1, 0, 42]);
+  assert.equal(validSet([0, 1, 2]), true);
+  assert.equal(validSet([0, 1, 42]), true);
+  assert.equal(validSet([2, 5, 43]), true);
+  assert.equal(validSet([1, 4, 2]), false);
+  for (const color of [0, 1, 2]) {
+    const cards = [color, color + 3, color + 6];
+    player.cards = cards;
+    game.phase = "deploy";
+    game.trades = 4;
+    game.troops = 0;
+    const bonus = cards.find(id => game.board[id].owner === game.turn) ?? -1;
+    play(game, player.id, { type: "trade", cards, bonus }, 0);
+    assert.equal(game.troops, 12);
+    assert.equal(gameView(game, player.id).trade, 15);
+  }
+});

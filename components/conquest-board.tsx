@@ -6,13 +6,14 @@ import { useEffect, useState } from "react";
 import { sendMove } from "@/lib/recover-move";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
-import { fortifySources, friendlyPath, friendlyRoute, regions, territories } from "@/lib/world";
+import { fortifySources, friendlyPath, friendlyRoute, territories } from "@/lib/world";
 import { MapAction, ArmyStepper } from "./map-action";
 import { armyOptions, TurnPicker } from "./turn-picker";
 import { useHydrated } from "./use-hydrated";
 import { playerColors, WorldMap } from "./world-map";
 
 type Snapshot = { game: GameView; revision: number };
+const cardColors = { Red: "#ff918c", Green: "#85df9f", Blue: "#89bfff", Wild: "#f2b45d" };
 const stages = { waiting: "Waiting to start", deploy: "Deploy armies", attack: "Attack", fortify: "Fortify", finished: "Game over" };
 
 function remaining(deadline: number, now: number) {
@@ -77,10 +78,9 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const territoryBonusChoices = cards.filter((card) => game.board[card]?.owner === game.seat);
   const diceLimit = Math.min(3, Math.max(1, maxSource));
   const cardLabel = (card: GameView["hand"][number]) => {
-    const territory = territories[card.id];
-    const color = territory ? regions[territory.region].color : undefined;
-    const owned = territory && game.board[card.id]?.owner === game.seat;
-    return <span style={{ color, fontWeight: owned ? 700 : undefined }}>{card.name} · {card.symbol}</span>;
+    const owned = game.board[card.id]?.owner === game.seat;
+    const label = card.symbol === "Wild" ? card.name : `${card.name} · ${card.symbol}`;
+    return <span style={{ color: cardColors[card.symbol] }}>{owned ? <strong>{label}</strong> : label}</span>;
   };
 
   useEffect(() => {

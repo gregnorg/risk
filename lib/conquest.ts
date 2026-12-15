@@ -76,8 +76,10 @@ export function reinforcement(game: Game, player = game.turn) {
     territories.every((t) => t.region !== region || game.board[t.id].owner === player) ? bonus + value : bonus, 0);
 }
 
+const cardOrder = ["Red", "Green", "Blue", "Wild"] as const;
+
 export function cardSymbol(card: number) {
-  return card >= territories.length ? "Wild" : ["Infantry", "Cavalry", "Artillery"][card % 3];
+  return card >= territories.length ? "Wild" : cardOrder[card % 3];
 }
 
 export function validSet(cards: number[]) {
@@ -318,7 +320,7 @@ export function gameView(game: Game, userId: string | undefined) {
     })),
     hand: game.players.find((player) => player.id === userId)?.cards.map((id) => ({
       id, name: territories[id]?.name ?? "Wild card", symbol: cardSymbol(id),
-    })) ?? [],
+    })).sort((a, b) => cardOrder.indexOf(a.symbol) - cardOrder.indexOf(b.symbol)) ?? [],
   };
 }
 export type GameView = ReturnType<typeof gameView>;
