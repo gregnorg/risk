@@ -1,6 +1,7 @@
 node_modules/
 .next/
 .env*
+..env*.sw?
 !.env.example
 dump.sql
 dump.sql~

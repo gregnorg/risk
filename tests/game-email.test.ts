@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { newGame, type Game } from "../lib/conquest.ts";
+import { territories } from "../lib/world.ts";
+
+// Run separately with an empty disposable PostgreSQL database. Never contact Resend.
+test("email recipients, final elimination, retry, turn reminders and password resets", {
+  skip: !process.env.EMAIL_TEST_DATABASE_URL,
+}, async t => {
+  const { Pool } = await import("pg");
+  const pool = new Pool({ connectionString: process.env.EMAIL_TEST_DATABASE_URL });
+  Object.assign(globalThis, { pool });
+  const original = process.env;
+  process.env = { ...original, PUBLIC_SITE_URL: "https://game.example.org", BETTER_AUTH_URL: "https://game.example.org",
+    BETTER_AUTH_SECRET: crypto.randomUUID(), RESEND_API_KEY: "test", RESEND_FROM_EMAIL: "WarTable <test@example.org>" };
+  t.after(async () => {
+    process.env = original;
+    Reflect.deleteProperty(globalThis, "pool");
+    await pool.end();
+  });
+  const sent: { to: string; subject: string; text: string; key: string | null }[] = [];
+  let fail = false;
+  t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+    const message = JSON.parse(String(options.body));
+    sent.push({ ...message, key: new Headers(options.headers).get("Idempotency-Key") });
+    return fail ? Response.json({ message: "try again" }, { status: 503 }) : Response.json({ id: crypto.randomUUID() });
+  });
+
+  const { auth } = await import("../lib/auth.ts");
+  await (await auth.$context).runMigrations();
+  await pool.query(await readFile(new URL("../database/schema.sql", import.meta.url), "utf8"));
+  const { maintainGames, readGame, submitMove } = await import("../lib/conquest-store.ts");
+  const users = ["Alice", "Bob", "Cam"].map(name => ({ id: name, name }));
+  for (const { id } of users) {
+    await pool.query(`INSERT INTO "user" (id,name,username,email,"emailVerified","createdAt","updatedAt")
+      VALUES ($1,$1,$1,$2,true,now(),now())`, [id, id.toLowerCase() + "@example.org"]);
+  }
+  async function insert(game: Game) {
+    const id = crypto.randomUUID();
+    await pool.query(`INSERT INTO conquest_game (id,state,deadline,reminder_at) VALUES ($1,$2,$3,$4)`,
+      [id, game, new Date(game.deadline), game.phase === "waiting" ? new Date(game.deadline - 86400000) : null]);
+    for (const player of game.players) {
+      await pool.query("INSERT INTO conquest_player (game_id,user_id) VALUES ($1,$2)", [id, player.id]);
+    }
+    return id;
+  }
+  const game = newGame(users, Date.now());
+  const [winner, last, first] = game.players.map(p => p.id.toLowerCase() + "@example.org");
+  const [to, other] = territories[0].adjacent;
+  game.phase = "attack";
+  game.board.forEach(h => { h.owner = 0; });
+  game.board[0].armies = 500;
+  game.board[to] = { owner: 2, armies: 1 };
+  game.board[other] = { owner: 1, armies: 1 };
+  const id = await insert(game);
+  const attack = { type: "attack", from: 0, to, dice: 3, auto: true } as const;
+  await submitMove(id, game.players[0].id, 0, attack);
+  await maintainGames();
+  assert.deepEqual(sent.map(m => m.to), [first]);
+  assert.match(sent[0].subject, /eliminated.*Game #1/);
+  await submitMove(id, game.players[0].id, 1, { type: "occupy", count: 3 });
+  await submitMove(id, game.players[0].id, 2, { ...attack, to: other });
+  await readGame(id);
+  await maintainGames();
+  await maintainGames();
+  const result = sent.slice(1);
+  assert.deepEqual(result.map(m => m.to).sort(), [first, last, winner].sort());
+  assert.ok(result.every(m => m.subject.includes("won WarTable Game #1") && m.text.includes(id)));
+  assert.match(result.find(m => m.to === last)!.text, /eliminated you/);
+  assert.match(result.find(m => m.to === winner)!.subject, /You won/);
+
+  const waiting = newGame(users, Date.now());
+  await insert(waiting);
+  const due = newGame(users, Date.now() - 86400000);
+  await insert(due);
+  await maintainGames();
+  await maintainGames();
+  assert.equal(sent.length, 5);
+  assert.equal(sent[4].to, due.players[0].id.toLowerCase() + "@example.org");
+  assert.match(sent[4].text, /Game #3/);
+  assert.ok(sent[4].text.includes(new Date(due.deadline).toUTCString()));
+
+  const missed = newGame(users, Date.now() - 2 * 86400000);
+  missed.players[0].misses = 2;
+  await insert(missed);
+  fail = true;
+  const errors = t.mock.method(console, "error", () => {});
+  await maintainGames();
+  errors.mock.restore();
+  fail = false;
+  assert.match(sent[5].text, /three consecutive turns/);
+  assert.ok(sent[5].key);
+  await pool.query("UPDATE conquest_email SET retry_at = now()");
+  await maintainGames();
+  assert.deepEqual(sent[6], sent[5]);
+  assert.equal((await pool.query("SELECT * FROM conquest_email")).rowCount, 0);
+
+  await auth.api.requestPasswordReset({ body: { email: "alice@example.org", redirectTo: "/reset-password" } });
+  assert.equal(sent[7].to, "alice@example.org");
+  assert.match(sent[7].subject, /Reset your WarTable password/);
+  assert.ok(sent[7].text.includes("https://game.example.org/api/auth/reset-password/"));
+});

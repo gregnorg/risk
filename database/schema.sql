@@ -72,3 +72,16 @@ CREATE TABLE IF NOT EXISTS conquest_message (
   FOREIGN KEY (game_id, user_id) REFERENCES conquest_player(game_id, user_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS conquest_message_game ON conquest_message (game_id, id DESC);
+
+-- Insert with the game update so a rolled-back move never sends mail.
+CREATE TABLE IF NOT EXISTS conquest_email (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  game_id uuid NOT NULL,
+  user_id text NOT NULL,
+  subject text NOT NULL,
+  body text NOT NULL,
+  retry_at timestamptz NOT NULL DEFAULT now(),
+  attempts integer NOT NULL DEFAULT 0,
+  FOREIGN KEY (game_id, user_id) REFERENCES conquest_player(game_id, user_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS conquest_email_retry ON conquest_email (retry_at);

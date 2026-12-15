@@ -10,9 +10,20 @@ WarTable is a browser game for 2–6 players on an original, 42-territory world 
 
 Compose provisions PostgreSQL and runs a one-shot initialization service before exposing the app. The new database uses the `atlas_data` volume. Accounts and games start fresh, and the previous volume is preserved. `docker compose down` stops the stack and preserves the new database.
 
-Set `PUBLIC_SITE_URL` to the site's public HTTPS origin behind a reverse proxy. The inbound port defaults to loopback. Configure `RESEND_API_KEY` and `RESEND_FROM_EMAIL` with a verified sender to deliver turn reminders and password resets. Timers continue to run when no one has the site open.
+Set `PUBLIC_SITE_URL` to the site's public HTTPS origin behind a reverse proxy. The inbound port defaults to loopback. Timers continue to run when no one has the site open.
 
 To deploy an update, run `docker compose up --build --detach --wait` from the production checkout. Compose builds the image, recreates services as needed, and waits for the health checks. The database volume persists across updates.
+
+## Email
+
+Set `RESEND_API_KEY` in the untracked `.env` file. The example sender is `WarTable <noreply@risk.shoveactually.com>`. Verify the sending domain in Resend or set `RESEND_FROM_EMAIL` to an address on your verified domain. Recreate the app container after changing these settings.
+
+- A win sends a separate message to each participant, including players eliminated earlier.
+- Elimination by capture or three missed turns emails the eliminated player. A final elimination and win share one message for that player.
+- A player who has yet to start gets one reminder when 24 hours remain in the 48-hour start window.
+- Password resets send immediately on request. Reset links expire after one hour.
+
+Game results are queued with the saved move. The maintenance job checks for messages and due reminders every 15 seconds. Failed result deliveries retry with increasing delays. Successful deliveries are removed from the queue.
 
 ## Cloudflare Tunnel
 
@@ -34,3 +45,5 @@ The tunnel uses outbound connections. The host port can stay on its default loop
 ## Checks
 
 Use Node.js 24. Run `npm ci`, `npm test`, `npm run lint`, and `npm run build`. The Compose build compiles the app with a temporary Better Auth secret and reads actual credentials from the runtime environment.
+
+Run the email integration test separately with `EMAIL_TEST_DATABASE_URL` pointing to an empty disposable PostgreSQL database and `node --test --test-isolation=none tests/game-email.test.ts`. It mocks outbound email.

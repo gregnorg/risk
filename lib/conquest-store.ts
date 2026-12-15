@@ -1,10 +1,11 @@
 import type { PoolClient } from "pg";
 import { Resend } from "resend";
 import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, MoveError, newGame, play, type Game, type Move } from "./conquest.ts";
+import { queueGameEmails, sendGameEmails } from "./game-email.ts";
 import { pool } from "./db.ts";
 import { withTransaction } from "./transaction.ts";
 
-type Row = { id: string; state: Game; revision: number; reminder_at: Date | null };
+type Row = { id: string; game_number: number; state: Game; revision: number; reminder_at: Date | null };
 const day = 86_400_000;
 
 function deadlines(game: Game) {
@@ -50,7 +51,16 @@ async function withGame<T>(id: string, operation: (client: PoolClient, row: Row)
   if (!uuid.test(id)) return null;
   return withTransaction(async (client) => {
     const { rows } = await client.query<Row>("SELECT * FROM conquest_game WHERE id = $1 FOR UPDATE", [id]);
-    return rows[0] ? operation(client, rows[0]) : null;
+    const row = rows[0];
+    if (!row) return null;
+    const { revision, state } = row;
+    const previousWinner = state.winner;
+    const previousOut = state.players.map(player => player.out);
+    const result = await operation(client, row);
+    if (row.revision !== revision) {
+      await queueGameEmails(client, id, row.game_number, state, previousWinner, previousOut);
+    }
+    return result;
   });
 }
 
@@ -130,8 +140,8 @@ export async function maintainGames() {
           const result = await resend.emails.send({
             from,
             to: rows[0].email,
-            subject: "Your WarTable turn is waiting",
-            text: `Start your turn before ${new Date(row.state.deadline).toUTCString()}: ${new URL(`/games/${id}`, url)}`,
+            subject: `Your turn in WarTable Game #${row.game_number} is waiting`,
+            text: `Start your turn in Game #${row.game_number} before ${new Date(row.state.deadline).toUTCString()}.\n\n${new URL(`/games/${id}`, url)}`,
           }, { idempotencyKey: `conquest-${id}-${row.state.roundTurn}`, signal: AbortSignal.timeout(5000) });
           if (result.error) throw new Error(result.error.message);
         }
@@ -141,4 +151,5 @@ export async function maintainGames() {
       console.error("Conquest reminder failed", error);
     }
   }
+  await sendGameEmails(resend, from, url);
 }
