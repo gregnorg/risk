@@ -79,8 +79,9 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const diceLimit = Math.min(3, Math.max(1, maxSource));
   const cardLabel = (card: GameView["hand"][number]) => {
     const owned = game.board[card.id]?.owner === game.seat;
-    const label = card.symbol === "Wild" ? card.name : `${card.name} · ${card.symbol}`;
-    return <span style={{ color: cardColors[card.symbol] }}>{owned ? <strong>{label}</strong> : label}</span>;
+    return <span style={{ color: cardColors[card.symbol] }} title={card.symbol}>
+      {owned ? <strong>{card.name}</strong> : card.name}
+    </span>;
   };
 
   useEffect(() => {
