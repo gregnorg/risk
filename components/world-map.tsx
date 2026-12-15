@@ -3,6 +3,8 @@ import { regions, territories, waterCrossings } from "@/lib/world";
 
 export const playerColors = ["#f2b45d", "#54cfcc", "#eb827a", "#b7a1ff", "#a9d37d", "#f19bca"];
 
+const neutralArmyColor = "#bdbdbd";
+
 const labelsAboveMarkers = new Set([
   "Northwest Territory", "Iceland", "Scandinavia", "Ukraine", "Yakutsk", "Afghanistan",
 ]);
@@ -78,16 +80,20 @@ export function WorldMap({ holdings, source, target, onSelect, children, destina
       </g>
       {territories.map(({ id, x, y, name, region }) => {
         const holding = holdings?.[id];
-        const color = holding?.owner == null ? regions[region].color : playerColors[holding.owner];
+        const color = !holding ? regions[region].color
+          : holding.owner === null ? neutralArmyColor : playerColors[holding.owner];
+        const label = holding
+          ? `${name}, ${holding.armies} ${holding.owner === null ? "neutral " : ""}${holding.armies === 1 ? "army" : "armies"}`
+          : name;
         return <g key={id} className={onSelect ? "map-marker" : undefined}
           role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined}
-          aria-label={`${name}${holding ? `, ${holding.armies} armies` : ""}`}
+          aria-label={label}
           aria-pressed={onSelect ? source === id || target === id : undefined}
           onClick={onSelect ? () => onSelect(id) : undefined}
           onKeyDown={onSelect ? (event) => {
             if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(id); }
           } : undefined}>
-          <title>{holding ? `${name} · ${holding.armies} armies` : name}</title>
+          <title>{label}</title>
           <circle cx={x} cy={y} r={holding ? 10 : 4} fill={color} stroke={source === id || target === id ? "#fff" : "#182b32"}
             strokeWidth={source === id || target === id ? 3 : 1.5} />
         </g>;
