@@ -1,4 +1,3 @@
-import { newDiceStats, recordRoll, type DiceStats } from "./dice.ts";
 import { friendlyPath, regions, territories } from "./world.ts";
 
 const hour = 3_600_000;
@@ -11,7 +10,6 @@ type Occupation = { from: number; to: number; minimum: number };
 export type Game = {
   players: Player[];
   board: Holding[];
-  diceStats?: DiceStats;
   turn: number;
   roundTurn: number;
   phase: "waiting" | "deploy" | "attack" | "fortify" | "finished";
@@ -65,7 +63,7 @@ export function newGame(users: { id: string; name: string }[], now: number): Gam
   const dealt = order.length - order.length % players.length;
   order.slice(0, dealt).forEach((id, index) => { board[id].owner = index % players.length; });
   return {
-    players, board, diceStats: newDiceStats(players.length), turn: 0, roundTurn: 0, phase: "waiting", deadline: now + WAIT,
+    players, board, turn: 0, roundTurn: 0, phase: "waiting", deadline: now + WAIT,
     troops: 0, captured: false, occupation: null,
     deck: shuffle([...order, order.length, order.length + 1]), discard: [],
     trades: 0, winner: null, log: [`${players[0].name} goes first.`],
@@ -266,17 +264,14 @@ export function play(game: Game, userId: string, move: Move, now: number) {
       let lost = 0;
       let defeated = 0;
       const rolls: string[] = [];
-      const stats = game.diceStats ??= newDiceStats(game.players.length, true);
       do {
         const attacker = Array.from({ length: dice }, () => 1 + randomBelow(6)).sort((a, b) => b - a);
         const defender = Array.from({ length: Math.min(2, target.armies) }, () => 1 + randomBelow(6)).sort((a, b) => b - a);
         if (!move.auto) rolls.push(` (${attacker.join(", ")} vs ${defender.join(", ")})`);
-        const priorDefeated = defeated;
         for (let i = 0; i < Math.min(attacker.length, defender.length); i++) {
           if (attacker[i] > defender[i]) { target.armies--; defeated++; }
           else { source.armies--; lost++; }
         }
-        recordRoll(stats, game.turn, target.owner, attacker, defender, defeated - priorDefeated);
       } while (move.auto && source.armies > 3 && target.armies > 0);
       game.log.push(`${player.name} attacked ${territories[move.to].name} from ${territories[move.from].name}${rolls.join("")}. Losses: ${lost} attacking, ${defeated} defending.`);
       if (!target.armies) {
@@ -327,7 +322,6 @@ export function gameView(game: Game, userId: string | undefined) {
     board: game.board, turn: game.turn, phase: game.phase, deadline: game.deadline,
     troops: game.troops, occupation: game.occupation, winner: game.winner, log: game.log,
     roundTurn: game.roundTurn, trade: tradeValue(game.trades),
-    diceStats: game.diceStats,
     seat, hasTradeSet: hasTradeSet(hand),
     players: game.players.map(({ name, cards, misses, out }, index) => ({
       name, count: cards.length, misses, out,

@@ -21,7 +21,7 @@ test("game numbers survive migration and finished games are hidden per player", 
     INSERT INTO "user" VALUES ('a'), ('b');
     CREATE TABLE conquest_game (
       id uuid PRIMARY KEY, state jsonb NOT NULL, created_at timestamptz DEFAULT now(),
-      deadline timestamptz, reminder_at timestamptz
+      deadline timestamptz, reminder_at timestamptz, revision integer DEFAULT 0
     );
   `);
   const finished = crypto.randomUUID();
@@ -31,7 +31,9 @@ test("game numbers survive migration and finished games are hidden per player", 
   const waiting = { phase: "waiting", players: players.map(p => ({ ...p, out: false })), turn: 1 };
   await pool.query(`INSERT INTO conquest_game (id,state,created_at)
     VALUES ($1,$2,now()), ($3,$4,now() - interval '1 day')`, [active, waiting, finished, ended]);
+  await pool.query(`UPDATE conquest_game SET state = state || '{"diceStats": {}}'::jsonb WHERE id = $1`, [active]);
   await pool.query(schema);
+  assert.deepEqual((await pool.query("SELECT state FROM conquest_game WHERE id = $1", [active])).rows[0].state, waiting);
   await pool.query(`INSERT INTO conquest_player (game_id,user_id) VALUES ($1,'a'),($1,'b'),($2,'b')`, [finished, active]);
   await pool.query(schema);
   await pool.query("INSERT INTO conquest_game (id,state) VALUES ($1,$2)", [crypto.randomUUID(), waiting]);

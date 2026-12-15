@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { DiceTable } from "./dice-table";
 import { GameChat, useUnreadChat } from "./game-chat";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -61,7 +60,7 @@ function MenuLayer({ mobile, close, children }: { mobile: boolean; close: () => 
 export function ConquestBoard({ id, initial, appleMobile }: { id: string; initial: Snapshot; appleMobile: boolean }) {
   const [snapshot, setSnapshot] = useState(initial);
   const router = useRouter();
-  const [menu, setMenu] = useState<"Menu" | "Chat" | "Dice stats" | "Player stats" | "Game history" | null>(null);
+  const [menu, setMenu] = useState<"Menu" | "Chat" | "Player stats" | "Game history" | null>(null);
   const hydrated = useHydrated();
   const sideways = appleMobile || (hydrated && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const [now, setNow] = useState<number | null>(null);
@@ -287,7 +286,6 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
       <section className="map-menu" aria-label={menu} onClick={(event) => event.stopPropagation()}>
         {menu === "Menu" ? <>
           <button autoFocus className="secondary" onClick={() => setMenu("Player stats")}>Player stats</button>
-          <button className="secondary" onClick={() => setMenu("Dice stats")}>Dice stats</button>
           <button className="secondary" disabled={!participant} title={participant ? undefined : "Players only"}
             onClick={() => setMenu("Chat")}>Chat{marker}</button>
           <button className="secondary" onClick={() => setMenu("Game history")}>Game history</button>
@@ -297,7 +295,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
             <h2>{menu}</h2>
             <button autoFocus className="secondary" onClick={() => setMenu("Menu")}>Back</button>
           </div>
-          {menu === "Player stats" ? playerStats : menu === "Dice stats" ? <DiceTable game={game} /> : menu === "Chat" ? (participant && <GameChat mobile={mobileChat} id={id} setUnread={setUnread} />) : history}
+          {menu === "Player stats" ? playerStats : menu === "Chat" ? (participant && <GameChat mobile={mobileChat} id={id} setUnread={setUnread} />) : history}
         </>}
       </section>
     </MenuLayer>}

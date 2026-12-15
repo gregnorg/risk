@@ -85,3 +85,5 @@ CREATE TABLE IF NOT EXISTS conquest_email (
   FOREIGN KEY (game_id, user_id) REFERENCES conquest_player(game_id, user_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS conquest_email_retry ON conquest_email (retry_at);
+
+UPDATE conquest_game SET state = state - 'diceStats', revision = revision + 1 WHERE state ? 'diceStats';

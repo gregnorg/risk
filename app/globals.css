@@ -410,16 +410,3 @@ html:has(.game-shell) { overflow: hidden; }
   }
   .map-action-row { flex-wrap: wrap; }
 }
-
-.map-menu-layer:has(> [aria-label="Dice stats"]) { grid-column: 1 / -1; }
-.map-menu[aria-label="Dice stats"] { width: min(58rem, 100%); grid-template-columns: minmax(0, 1fr); }
-.dice-stats { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
-.dice-stats button[aria-pressed="true"] { color: var(--gold); border-color: var(--gold); }
-.dice-scroll { overflow: auto; }
-.dice-stats table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
-.dice-stats :is(th, td) { padding: .24rem .4rem; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
-.dice-stats th:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); }
-.dice-stats small { line-height: 1.25; }
-.dice-stats thead, .dice-stats small { color: var(--muted); }
-.dice-stats .below-odds { color: #ff918c; }
-.dice-stats .above-odds { color: #85df9f; }
