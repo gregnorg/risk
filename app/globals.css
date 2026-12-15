@@ -23,6 +23,12 @@ p { line-height: 1.6; }
   padding: 1.15rem clamp(1rem, 5cqi, 5rem); border-bottom: 1px solid var(--border);
   background: #132029;
 }
+/* In the iOS Home Screen app the status bar blur extends below the safe area. */
+@media (display-mode: standalone) and (orientation: portrait) {
+  @supports (-webkit-touch-callout: none) {
+    .topbar { padding-top: calc(env(safe-area-inset-top, 0px) + 3rem); }
+  }
+}
 .brand { font: bold 1.3rem Georgia, serif; letter-spacing: .04em; }
 .topbar a { text-decoration: none; }
 .topbar nav { display: flex; align-items: center; flex-wrap: wrap; gap: 1.15rem; font-size: .95rem; }
