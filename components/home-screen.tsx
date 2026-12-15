@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { useHydrated } from "./use-hydrated";
 
@@ -104,11 +104,14 @@ export function HomeScreenOrientation() {
   return null;
 }
 
-export function MyGamesLink({ signedIn, pushKey }: { signedIn: boolean; pushKey?: string }) {
+export function MyGamesLink({ signedIn, pushKey, initialCount }: {
+  signedIn: boolean; pushKey?: string; initialCount: number;
+}) {
   const pathname = usePathname();
+  const router = useRouter();
   const onHomePage = pathname === "/";
   const hydrated = useHydrated();
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState(initialCount);
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
   const [registration, setRegistration] = useState<ServiceWorkerRegistration>();
   const [pushEnabled, setPushEnabled] = useState(false);
@@ -158,10 +161,13 @@ export function MyGamesLink({ signedIn, pushKey }: { signedIn: boolean; pushKey?
       try {
         const response = await fetch("/api/turn-count", { signal: current.signal, cache: "no-store" });
         if (!response.ok) return;
-        const { count: nextCount }: { count: number } = await response.json();
+        const { count: nextCount, games }: { count: number; games: number[] } = await response.json();
         if (current.signal.aborted) return;
         setCount(nextCount);
         if (supportsBadge) void setBadge(nextCount);
+        // The server-rendered list can be stale even if two turns swapped and the count stayed equal.
+        const shown = document.querySelector<HTMLElement>("[data-turn-games]")?.dataset.turnGames;
+        if (shown !== undefined && shown !== games.join(",")) router.refresh();
       } catch {
         // Keep the last known count until the next successful refresh.
       }
@@ -171,15 +177,17 @@ export function MyGamesLink({ signedIn, pushKey }: { signedIn: boolean; pushKey?
     const interval = window.setInterval(refresh, 15_000);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("pageshow", refresh);
+    window.addEventListener("focus", refresh);
     window.addEventListener("wartable:turn-change", refresh);
     return () => {
       request?.abort();
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("focus", refresh);
       window.removeEventListener("wartable:turn-change", refresh);
     };
-  }, [pathname, signedIn, supportsBadge]);
+  }, [pathname, router, signedIn, supportsBadge]);
 
   async function enablePush() {
     if (!registration || !pushKey || enrolling) return;

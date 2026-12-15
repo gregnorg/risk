@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { SignOutLink } from "@/components/sign-out-link";
 import { HomeScreenOrientation, MyGamesLink } from "@/components/home-screen";
 import { turnPushKeys } from "@/lib/turn-push";
+import { countCurrentTurns } from "@/lib/turn-count";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -27,6 +28,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <nav aria-label="Main">
               <Link href="/games/all">Public games</Link>
               <MyGamesLink key={session?.session.id} signedIn={Boolean(session)}
+                initialCount={session ? await countCurrentTurns(session.user.id) : 0}
                 pushKey={session ? turnPushKeys()?.publicKey : undefined} />
               {session ? <>
                 {session.user.role?.split(",").includes("admin") && <Link href="/admin">Admin</Link>}

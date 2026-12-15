@@ -3,11 +3,20 @@ import { pool } from "./db.ts";
 export const currentTurnCondition = `g.deadline > now() AND g.state->>'phase' <> 'finished'
      AND g.state->'players'->((g.state->>'turn')::int)->>'id' = p.user_id`;
 
-export const currentTurnsQuery = (userId: "$1" | 's."userId"') =>
-  `SELECT count(*)::int AS count
-   FROM conquest_player p
+const currentTurnsFrom = (userId: "$1" | 's."userId"') =>
+  `FROM conquest_player p
    JOIN conquest_game g ON g.id = p.game_id
    WHERE p.user_id = ${userId} AND ${currentTurnCondition}`;
+
+export const currentTurnsQuery = (userId: "$1" | 's."userId"') =>
+  `SELECT count(*)::int AS count ${currentTurnsFrom(userId)}`;
+
+export async function currentTurnNumbers(userId: string) {
+  const { rows } = await pool.query<{ game_number: number }>(
+    `SELECT g.game_number ${currentTurnsFrom("$1")} ORDER BY g.game_number DESC`, [userId],
+  );
+  return rows.map(row => row.game_number);
+}
 
 export async function countCurrentTurns(userId: string) {
   const { rows } = await pool.query<{ count: number }>(currentTurnsQuery("$1"), [userId]);

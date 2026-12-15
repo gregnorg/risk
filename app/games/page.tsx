@@ -17,8 +17,10 @@ async function removeGame(id: string) {
 export default async function MyGames() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
-  return <section className="page-section">
+  const games = await listGames(session.user.id);
+  const turns = games.filter(game => game.myTurn).map(game => game.number);
+  return <section className="page-section" data-turn-games={turns.join(",")}>
     <div className="section-heading"><h1>My games</h1><Link className="button" href="/games/new">Start a game</Link></div>
-    <GameList removeGame={removeGame} games={await listGames(session.user.id)} />
+    <GameList removeGame={removeGame} games={games} />
   </section>;
 }

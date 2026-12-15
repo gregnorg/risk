@@ -64,4 +64,13 @@ test("game numbers survive migration and finished games are hidden per player", 
     [[5, true], [6, false], [4, false], [1, false]]);
   assert.deepEqual((await listGames()).map(g => g.number), [6, 5, 4, 3, 2, 1]);
   assert.ok((await listGames()).every(g => !g.myTurn));
+  const { countCurrentTurns, currentTurnNumbers } = await import("../lib/turn-count.ts");
+  assert.equal(await countCurrentTurns("b"), 2);
+  assert.equal(await countCurrentTurns("a"), 1);
+  assert.deepEqual(await currentTurnNumbers("b"), [4, 2]);
+  assert.deepEqual(await currentTurnNumbers("a"), [5]);
+  await pool.query(`UPDATE conquest_game SET state = jsonb_set(state, '{turn}', '0') WHERE game_number = 4`);
+  await pool.query(`UPDATE conquest_game SET state = jsonb_set(state, '{turn}', '1') WHERE game_number = 5`);
+  assert.equal(await countCurrentTurns("b"), 2);
+  assert.deepEqual(await currentTurnNumbers("b"), [5, 2]);
 });
