@@ -283,6 +283,22 @@ html:has(.game-shell) { overflow: hidden; }
   background: var(--gold);
 }
 .map-menu[aria-label="Chat"] { grid-template-rows: auto auto auto minmax(0, 1fr); }
+.upright-chat {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 100dvw;
+  height: 100dvh;
+  justify-content: center;
+  align-items: center;
+  padding: calc(.5rem + env(safe-area-inset-top)) calc(.5rem + env(safe-area-inset-right))
+    calc(.5rem + env(safe-area-inset-bottom)) calc(.5rem + env(safe-area-inset-left));
+}
+.upright-chat .map-menu {
+  width: min(100%, 34rem);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.upright-chat .chat-form input { font-size: max(16px, 1rem); }
 .chat-form { display: flex; gap: .5rem; }
 .chat-form input { min-width: 0; flex: 1; font-size: 1rem; }
 .chat-messages { grid-row: 4; min-height: 0; overflow: auto; overflow-wrap: anywhere; }

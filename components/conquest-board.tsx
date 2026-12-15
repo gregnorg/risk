@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { GameChat, useUnreadChat } from "./game-chat";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { sendMove } from "@/lib/recover-move";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
@@ -24,6 +25,38 @@ function remaining(deadline: number, now: number) {
   return hours ? `${hours}h ${minutes}m` : `${minutes}:${rest}`;
 }
 
+function MenuLayer({ upright, close, children }: { upright: boolean; close: () => void; children: ReactNode }) {
+  const layer = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const element = layer.current;
+    if (!upright || !viewport || !element) return;
+
+    // iOS can pan the visible area as well as shrink it when the keyboard opens.
+    const fit = () => {
+      Object.assign(element.style, {
+        top: `${viewport.offsetTop}px`, left: `${viewport.offsetLeft}px`,
+        width: `${viewport.width}px`, height: `${viewport.height}px`,
+      });
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+    };
+  }, [upright]);
+
+  const overlay = <div ref={layer} className={upright ? "map-menu-layer upright-chat" : "map-menu-layer"}
+    onClick={close} onKeyDown={event => { if (event.key === "Escape") close(); }}>
+    {children}
+  </div>;
+  // Keep chat outside the rotated board so it matches the native keyboard.
+  return upright ? createPortal(overlay, document.body) : overlay;
+}
+
 export function ConquestBoard({ id, initial, appleMobile }: { id: string; initial: Snapshot; appleMobile: boolean }) {
   const [snapshot, setSnapshot] = useState(initial);
   const router = useRouter();
@@ -43,6 +76,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const error = message || (unconfirmed === snapshot.revision
     ? "Move unconfirmed. Check your connection and refresh the board before retrying." : "");
   const { game, revision } = snapshot;
+  const uprightChat = sideways && menu === "Chat";
   const participant = game.seat >= 0;
   const { unread, setUnread } = useUnreadChat(id, participant && menu !== "Chat");
   const marker = unread && <span className="chat-marker" role="img" aria-label="Unread chat messages" />;
@@ -216,7 +250,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   );
 
   return <section className="game-shell" data-sideways={sideways}>
-    <aside className="map-sidebar" aria-label="Game controls">
+    <aside inert={uprightChat} className="map-sidebar" aria-label="Game controls">
       <div className="map-phase-controls">
         <strong>{game.phase === "waiting" ? "Waiting" : deploying ? "Deploy" : stages[game.phase]}</strong>
         {game.phase !== "finished" && <span className="turn-clock" aria-label="Time remaining">
@@ -230,8 +264,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
       <button type="button" className="secondary" aria-expanded={!!menu}
         onClick={() => setMenu(menu ? null : "Menu")}>{menu ? "Close" : "Menu"}{marker}</button>
     </aside>
-    {menu && <div className="map-menu-layer" onClick={() => setMenu(null)}
-      onKeyDown={(event) => { if (event.key === "Escape") setMenu(null); }}>
+    {menu && <MenuLayer upright={uprightChat} close={() => setMenu(null)}>
       <section className="map-menu" aria-label={menu} onClick={(event) => event.stopPropagation()}>
         {menu === "Menu" ? <>
           <button autoFocus className="secondary" onClick={() => setMenu("Player stats")}>Player stats</button>
@@ -247,7 +280,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
           {menu === "Player stats" ? playerStats : menu === "Chat" ? (participant && <GameChat id={id} setUnread={setUnread} />) : history}
         </>}
       </section>
-    </div>}
+    </MenuLayer>}
     <div className="map-frame" inert={!!menu}>
       <WorldMap holdings={game.board} source={occupation?.from ?? source} target={occupation?.to ?? target}
         route={fortifying && target >= 0 ? friendlyRoute(game, source, target) : undefined}
