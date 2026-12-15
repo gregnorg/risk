@@ -283,7 +283,8 @@ html:has(.game-shell) { overflow: hidden; }
   background: var(--gold);
 }
 .map-menu[aria-label="Chat"] { grid-template-rows: auto auto auto minmax(0, 1fr); }
-.upright-chat {
+.mobile-chat {
+  container-type: size;
   position: fixed;
   inset: 0 auto auto 0;
   width: 100dvw;
@@ -293,12 +294,46 @@ html:has(.game-shell) { overflow: hidden; }
   padding: calc(.5rem + env(safe-area-inset-top)) calc(.5rem + env(safe-area-inset-right))
     calc(.5rem + env(safe-area-inset-bottom)) calc(.5rem + env(safe-area-inset-left));
 }
-.upright-chat .map-menu {
-  width: min(100%, 34rem);
-  min-width: 0;
+.mobile-chat .map-menu {
+  flex: none;
+  width: min(100cqw, 60rem);
+  height: min(100cqh, 40rem);
+  max-height: none;
+  padding: .5rem;
+  gap: .3rem;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
 }
-.upright-chat .chat-form input { font-size: max(16px, 1rem); }
+@media (orientation: portrait) {
+  .mobile-chat .map-menu {
+    width: min(100cqh, 60rem);
+    height: min(100cqw, 40rem);
+    transform: rotate(90deg);
+  }
+  .mobile-chat .keyboard-toggle { display: none; }
+}
+.mobile-chat .chat-messages { grid-row: 2; }
+.mobile-chat .error { grid-row: 3; margin: 0; }
+.mobile-chat .chat-form { grid-row: 4; }
+.mobile-chat .chat-form input { font-size: max(16px, 1rem); }
+.mobile-chat .chat-form input[readonly] { cursor: text; }
+.chat-keyboard { grid-row: 5; gap: .25rem; user-select: none; -webkit-user-select: none; }
+.chat-keyboard > div { display: flex; gap: .25rem; }
+.chat-keyboard > div:nth-child(2) { padding-inline: 5%; }
+.chat-keyboard button {
+  min-height: clamp(2rem, 11cqmin, 3rem);
+  min-width: 0;
+  padding: 0;
+  flex: 1;
+  color: var(--text);
+  background: #36515e;
+  font-size: 1.1rem;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.chat-keyboard .modifier { flex: 1.55; background: var(--raised); font-size: .95rem; }
+.chat-keyboard .space { flex: 5; font-size: .95rem; }
+.chat-keyboard button:is(:active, [aria-pressed="true"]) { background: var(--gold); color: var(--gold-ink); }
 .chat-form { display: flex; gap: .5rem; }
 .chat-form input { min-width: 0; flex: 1; font-size: 1rem; }
 .chat-messages { grid-row: 4; min-height: 0; overflow: auto; overflow-wrap: anywhere; }

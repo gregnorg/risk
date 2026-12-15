@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { acknowledgeChat, checkChat, loadChat, sendChat } from "@/app/games/[id]/chat";
+import { ChatKeyboard } from "./chat-keyboard";
 import type { ChatMessage } from "@/lib/game-chat";
 
 export function useUnreadChat(id: string, enabled: boolean) {
@@ -34,7 +35,27 @@ function merge(current: ChatMessage[], page: ChatMessage[]) {
   return [...messages.values()].sort((a, b) => b.id - a.id);
 }
 
-export function GameChat({ id, setUnread }: { id: string; setUnread: (unread: boolean) => void }) {
+export function GameChat({ id, setUnread, mobile }: {
+  id: string; setUnread: (unread: boolean) => void; mobile: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [native, setNative] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const custom = mobile && !native;
+
+  useEffect(() => {
+    if (!native) return;
+    const portrait = window.matchMedia("(orientation: portrait)");
+    function resetKeyboard() {
+      if (!portrait.matches) return;
+      input.current?.blur();
+      setNative(false);
+    }
+    resetKeyboard();
+    portrait.addEventListener("change", resetKeyboard);
+    return () => portrait.removeEventListener("change", resetKeyboard);
+  }, [native]);
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -110,6 +131,7 @@ export function GameChat({ id, setUnread }: { id: string; setUnread: (unread: bo
     try {
       if (await sendChat(id, draft)) {
         setDraft("");
+        setTyping(false);
         setRefresh((value) => value + 1);
       } else setError("Message rejected. Check your sign-in and game membership.");
     } catch {
@@ -121,8 +143,15 @@ export function GameChat({ id, setUnread }: { id: string; setUnread: (unread: bo
 
   return <>
     <form className="chat-form" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-      <input aria-label="Message" placeholder="Message players…" maxLength={1000} value={draft}
+      <input ref={input} aria-label="Message" placeholder="Message players…" maxLength={1000} value={draft}
+        readOnly={custom} inputMode={custom ? "none" : "text"}
+        onFocus={() => setTyping(true)} onClick={() => setTyping(true)}
         disabled={sending} onChange={(event) => setDraft(event.target.value)} />
+      {mobile && <button type="button" className="secondary keyboard-toggle" onClick={() => {
+        input.current?.blur();
+        setTyping(!custom);
+        setNative(custom);
+      }}>{custom ? "iOS keyboard" : "Game keyboard"}</button>}
       <button disabled={sending || !draft.trim()}>Send</button>
     </form>
     {(error || offline) && <span className="error" role="alert">{error || "Chat unavailable. Retrying…"}</span>}
@@ -137,5 +166,7 @@ export function GameChat({ id, setUnread }: { id: string; setUnread: (unread: bo
       </article>)}
       {older && <button className="secondary" onClick={loadOlder}>Older messages</button>}
     </div>
+    {custom && typing && <ChatKeyboard input={input} disabled={sending} onChange={setDraft}
+      onDone={() => { input.current?.blur(); setTyping(false); }} />}
   </>;
 }

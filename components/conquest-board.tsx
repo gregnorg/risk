@@ -26,13 +26,13 @@ function remaining(deadline: number, now: number) {
   return hours ? `${hours}h ${minutes}m` : `${minutes}:${rest}`;
 }
 
-function MenuLayer({ upright, close, children }: { upright: boolean; close: () => void; children: ReactNode }) {
+function MenuLayer({ mobile, close, children }: { mobile: boolean; close: () => void; children: ReactNode }) {
   const layer = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const viewport = window.visualViewport;
     const element = layer.current;
-    if (!upright || !viewport || !element) return;
+    if (!mobile || !viewport || !element) return;
 
     // iOS can pan the visible area as well as shrink it when the keyboard opens.
     const fit = () => {
@@ -48,14 +48,14 @@ function MenuLayer({ upright, close, children }: { upright: boolean; close: () =
       viewport.removeEventListener("resize", fit);
       viewport.removeEventListener("scroll", fit);
     };
-  }, [upright]);
+  }, [mobile]);
 
-  const overlay = <div ref={layer} className={upright ? "map-menu-layer upright-chat" : "map-menu-layer"}
+  const overlay = <div ref={layer} className={mobile ? "map-menu-layer mobile-chat" : "map-menu-layer"}
     onClick={close} onKeyDown={event => { if (event.key === "Escape") close(); }}>
     {children}
   </div>;
-  // Keep chat outside the rotated board so it matches the native keyboard.
-  return upright ? createPortal(overlay, document.body) : overlay;
+  // Size chat independently of the rotated board and its sidebar.
+  return mobile ? createPortal(overlay, document.body) : overlay;
 }
 
 export function ConquestBoard({ id, initial, appleMobile }: { id: string; initial: Snapshot; appleMobile: boolean }) {
@@ -77,7 +77,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const error = message || (unconfirmed === snapshot.revision
     ? "Move unconfirmed. Check your connection and refresh the board before retrying." : "");
   const { game, revision } = snapshot;
-  const uprightChat = sideways && menu === "Chat";
+  const mobileChat = sideways && menu === "Chat";
   const participant = game.seat >= 0;
   const { unread, setUnread } = useUnreadChat(id, participant && menu !== "Chat");
   const marker = unread && <span className="chat-marker" role="img" aria-label="Unread chat messages" />;
@@ -269,7 +269,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   );
 
   return <section className="game-shell" data-sideways={sideways}>
-    <aside inert={uprightChat} className="map-sidebar" aria-label="Game controls">
+    <aside inert={mobileChat} className="map-sidebar" aria-label="Game controls">
       <div className="map-phase-controls">
         <strong>{game.phase === "waiting" ? "Waiting" : deploying ? "Deploy" : stages[game.phase]}</strong>
         {game.phase !== "finished" && <span className="turn-clock" aria-label="Time remaining">
@@ -283,7 +283,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
       <button type="button" className="secondary" aria-expanded={!!menu}
         onClick={() => setMenu(menu ? null : "Menu")}>{menu ? "Close" : "Menu"}{marker}</button>
     </aside>
-    {menu && <MenuLayer upright={uprightChat} close={() => setMenu(null)}>
+    {menu && <MenuLayer mobile={mobileChat} close={() => setMenu(null)}>
       <section className="map-menu" aria-label={menu} onClick={(event) => event.stopPropagation()}>
         {menu === "Menu" ? <>
           <button autoFocus className="secondary" onClick={() => setMenu("Player stats")}>Player stats</button>
@@ -297,7 +297,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
             <h2>{menu}</h2>
             <button autoFocus className="secondary" onClick={() => setMenu("Menu")}>Back</button>
           </div>
-          {menu === "Player stats" ? playerStats : menu === "Dice stats" ? <DiceTable game={game} /> : menu === "Chat" ? (participant && <GameChat id={id} setUnread={setUnread} />) : history}
+          {menu === "Player stats" ? playerStats : menu === "Dice stats" ? <DiceTable game={game} /> : menu === "Chat" ? (participant && <GameChat mobile={mobileChat} id={id} setUnread={setUnread} />) : history}
         </>}
       </section>
     </MenuLayer>}
