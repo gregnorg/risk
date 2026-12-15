@@ -241,6 +241,45 @@ test("auto attack stops at capture, then elimination forces a trade before furth
   assert.equal(gameView(game, id).phase, "attack");
 });
 
+test("six cards after elimination allow stopping after one trade or trading both sets", () => {
+  const game = newGame(users.slice(0, 3), 0);
+  const id = game.players[0].id;
+  const to = territories[0].adjacent[0];
+  game.board.forEach(tile => { tile.owner = 0; });
+  game.board[0].armies = 500;
+  game.board[to] = { owner: 1, armies: 1 };
+  game.board[41].owner = 2;
+  game.players[0].cards = [0, 1, 2];
+  game.players[1].cards = [3, 4, 5];
+  game.phase = "attack";
+  play(game, id, { type: "attack", from: 0, to, dice: 3, auto: true }, 0);
+  play(game, id, { type: "occupy", count: 3 }, 0);
+  assert.equal(game.players[0].cards.length, 6);
+  assert.throws(() => play(game, id, { type: "deploy", to: 0, count: 1 }, 0), /trade/i);
+  play(game, id, { type: "trade", cards: [0, 1, 2], bonus: 0 }, 0);
+  assert.equal(gameView(game, id).hasTradeSet, true);
+  assert.equal(gameView(game, id).trade, 6);
+  assert.equal(gameView(game, undefined).hasTradeSet, false);
+  const stop = structuredClone(game);
+  play(stop, id, { type: "deploy", to: 0, count: 4 }, 0);
+  assert.equal(stop.phase, "attack");
+  assert.deepEqual(stop.players[0].cards, [3, 4, 5]);
+  play(game, id, { type: "trade", cards: [3, 4, 5], bonus: 3 }, 0);
+  assert.equal(game.troops, 10);
+  assert.equal(gameView(game, id).hasTradeSet, false);
+  play(game, id, { type: "deploy", to: 0, count: 10 }, 0);
+  assert.equal(gameView(game, id).phase, "attack");
+});
+
+test("optional trades require a valid set among the remaining cards", () => {
+  const game = setup();
+  const player = game.players[0];
+  player.cards = [0, 3, 1, 4];
+  assert.equal(gameView(game, player.id).hasTradeSet, false);
+  player.cards = [0, 3, 1, 42];
+  assert.equal(gameView(game, player.id).hasTradeSet, true);
+});
+
 test("eliminating the last opponent wins immediately even with neutral land and five cards", () => {
   const game = setup();
   const id = game.players[0].id;

@@ -100,7 +100,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const controlsDisabled = pending || (now !== null && now >= game.deadline);
   const occupationMax = occupation ? game.board[occupation.from].armies - 1 : 0;
   const requiredTrade = game.hand.length >= 5;
-  const tradePopup = deploying && game.hand.length >= 3 && (requiredTrade || trading);
+  const tradePopup = deploying && (requiredTrade || (trading && game.hasTradeSet));
   const hasPopup = tradePopup || (deploying && target >= 0 && game.troops > 0)
     || (moving && (occupation || target >= 0));
   const phaseControl: { label: string; type: "start" | "done-attacking" | "end" } | undefined = myTurn && !occupation
@@ -159,8 +159,11 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         }
       }
       if (result.error) setError(result.error);
-      else if (move.type === "trade") { setCards([]); setBonus(-1); setTrading(false); }
-      else if (move.type !== "attack") {
+      else if (move.type === "trade") {
+        setCards([]);
+        setBonus(-1);
+        setTrading("game" in result && result.game.phase === "deploy" && result.game.hasTradeSet);
+      } else if (move.type !== "attack") {
         setSource(-1);
         setTarget(-1);
       }
@@ -198,8 +201,15 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     setBonus(next.find((card) => game.board[card]?.owner === game.seat) ?? -1);
   }
 
+  function doneTrading() {
+    setTrading(false);
+    setCards([]);
+    setBonus(-1);
+    setError("");
+  }
+
   const tradeControls = <>
-    <p>The next set is worth {game.trade} armies.</p>
+    <small>{requiredTrade ? "Trade until you have fewer than 5 cards." : "Trading is optional."}</small>
     {game.hand.map((card) => <label className="card-option" key={card.id}>
       <input type="checkbox" checked={cards.includes(card.id)} onChange={() => selectCard(card.id)} />
       {cardLabel(card)}
@@ -207,7 +217,12 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     {territoryBonusChoices.length > 0 && <TurnPicker label="Territory bonus" sideways={sideways}
       value={bonus} onChange={setBonus}
       options={territoryBonusChoices.map((id) => ({ value: id, label: `${territories[id].name} +2` }))} />}
-    <button disabled={cards.length !== 3} onClick={() => void submit({ type: "trade", cards, bonus })}>Trade set</button>
+    <div className="map-action-row">
+      <button disabled={cards.length !== 3} onClick={() => void submit({ type: "trade", cards, bonus })}>
+        Trade set (+{game.trade} armies)
+      </button>
+      <button type="button" className="secondary" disabled={requiredTrade} onClick={doneTrading}>Done trading</button>
+    </div>
   </>;
 
   const activeSeat = game.phase === "finished" ? -1 : game.turn;
@@ -298,7 +313,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
           label={tradePopup ? "Trade cards" : deploying ? "Deploy armies" : occupation ? "Move armies" : attacking ? "Attack" : "Fortify"}
           onClose={occupation || (tradePopup && requiredTrade) ? undefined : () => {
             setError("");
-            if (tradePopup) setTrading(false);
+            if (tradePopup) doneTrading();
             else setTarget(-1);
           }}>
           {error && <p className="error" role="alert">{error}</p>}
@@ -308,7 +323,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
               <ArmyStepper key={`deploy-${target}-${game.troops}`}
                 minimum={1} maximum={game.troops} initial={game.troops} action="Deploy"
                 onSubmit={(count) => void submit({ type: "deploy", to: target, count })} />
-              {game.hand.length >= 3 && <button type="button" className="secondary"
+              {game.hasTradeSet && <button type="button" className="secondary"
                 onClick={() => { setError(""); setTrading(true); }}>Trade cards</button>}
             </> : occupation ? <ArmyStepper key={`occupy-${occupation.from}-${occupation.to}-${occupationMax}`}
               minimum={occupation.minimum} maximum={occupationMax} initial={occupationMax} action="Move armies"

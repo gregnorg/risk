@@ -88,6 +88,13 @@ export function validSet(cards: number[]) {
   return cards.length === 3 && new Set(cards).size === 3 && (distinct <= 1 || distinct === symbols.length);
 }
 
+function hasTradeSet(cards: number[]) {
+  // Five cards guarantee a set. With four, try leaving each card out.
+  if (cards.length >= 5) return true;
+  if (cards.length === 4) return cards.some((_, i) => validSet(cards.filter((_, j) => j !== i)));
+  return validSet(cards);
+}
+
 export function tradeValue(trades: number) {
   return [4, 6, 8, 10, 12, 15][trades] ?? 15 + (trades - 5) * 5;
 }
@@ -309,18 +316,20 @@ export function play(game: Game, userId: string, move: Move, now: number) {
 }
 
 export function gameView(game: Game, userId: string | undefined) {
+  const seat = game.players.findIndex(player => player.id === userId);
+  const hand = game.players[seat]?.cards ?? [];
   return {
     board: game.board, turn: game.turn, phase: game.phase, deadline: game.deadline,
     troops: game.troops, occupation: game.occupation, winner: game.winner, log: game.log,
     roundTurn: game.roundTurn, trade: tradeValue(game.trades),
-    seat: game.players.findIndex((player) => player.id === userId),
+    seat, hasTradeSet: hasTradeSet(hand),
     players: game.players.map(({ name, cards, misses, out }, index) => ({
       name, count: cards.length, misses, out,
       nextArmies: out || game.phase === "finished" ? 0 : reinforcement(game, index),
     })),
-    hand: game.players.find((player) => player.id === userId)?.cards.map((id) => ({
+    hand: hand.map((id) => ({
       id, name: territories[id]?.name ?? "Wild card", symbol: cardSymbol(id),
-    })).sort((a, b) => cardOrder.indexOf(a.symbol) - cardOrder.indexOf(b.symbol)) ?? [],
+    })).sort((a, b) => cardOrder.indexOf(a.symbol) - cardOrder.indexOf(b.symbol)),
   };
 }
 export type GameView = ReturnType<typeof gameView>;
