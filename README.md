@@ -16,7 +16,7 @@ To deploy an update, run `docker compose up --build --detach --wait` from the pr
 
 ## Email
 
-Set `RESEND_API_KEY` in the untracked `.env` file. The example sender is `WarTable <noreply@risk.shoveactually.com>`. Verify the sending domain in Resend or set `RESEND_FROM_EMAIL` to an address on your verified domain. Recreate the app container after changing these settings.
+Set `RESEND_API_KEY` in the untracked `.env` file. The example sender is `WarTable <noreply@updates.shoveactually.com>`. Verify the sending domain in Resend or set `RESEND_FROM_EMAIL` to an address on your verified domain. Recreate the app container after changing these settings.
 
 - A win sends a separate message to each participant, including players eliminated earlier.
 - Elimination by capture or three missed turns emails the eliminated player. A final elimination and win share one message for that player.
