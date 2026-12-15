@@ -87,3 +87,5 @@ CREATE TABLE IF NOT EXISTS conquest_email (
 CREATE INDEX IF NOT EXISTS conquest_email_retry ON conquest_email (retry_at);
 
 UPDATE conquest_game SET state = state - 'diceStats', revision = revision + 1 WHERE state ? 'diceStats';
+
+ALTER TABLE "user" ADD COLUMN IF NOT EXISTS game_emails boolean NOT NULL DEFAULT true;

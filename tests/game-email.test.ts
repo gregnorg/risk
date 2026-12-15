@@ -118,4 +118,47 @@ test("email recipients, final elimination, retry, turn reminders and password re
   assert.equal(+saved.reminder_at, +saved.deadline - 86400000);
   assert.equal(sent.length, 8);
   assert.equal((await pool.query("SELECT revision FROM conquest_game WHERE id = $1", [id])).rows[0].revision, 3);
+
+  await t.test("settings update active names and verify new addresses while game emails are off", async () => {
+    const { gameEmailsEnabled, setGameEmails } = await import("../lib/game-email.ts");
+    const signup = await auth.api.signUpEmail({ returnHeaders: true,
+      body: { name: "Dana", username: "Dana", email: "dana@example.org", password: crypto.randomUUID() } });
+    const headers = new Headers({ cookie: signup.headers.getSetCookie().map(c => c.split(";")[0]).join("; ") });
+    const userId = signup.response.user.id;
+    const player = { id: userId, name: "Dana" };
+    const active = newGame([player, users[2]], Date.now() - 86400000);
+    if (active.players[0].id !== userId) active.players.reverse();
+    const gameId = await insert(active);
+    assert.equal(await gameEmailsEnabled(userId), true);
+    await pool.query("INSERT INTO conquest_email (game_id,user_id,subject,body) VALUES ($1,$2,'test','test')", [gameId, userId]);
+    await setGameEmails(userId, false);
+    assert.equal(await gameEmailsEnabled(userId), false);
+    assert.equal((await pool.query("SELECT FROM conquest_email WHERE user_id=$1", [userId])).rowCount, 0);
+    await auth.api.updateUser({ headers, body: { username: "NewName", name: "NewName" } });
+    assert.equal((await readGame(gameId))?.game.players[0].name, "NewName");
+    await maintainGames();
+    assert.equal(sent.length, 8);
+    await auth.api.changeEmail({ headers, body: { newEmail: "new@example.org", callbackURL: "/settings" } });
+    assert.equal(sent[8].to, "new@example.org");
+    assert.equal((await auth.api.getSession({ headers }))?.user.email, "dana@example.org");
+    const link = new URL(sent[8].text.split("\n\n")[1]);
+    const token = link.searchParams.get("token")!;
+    await auth.api.verifyEmail({ headers, query: { token } });
+    assert.equal((await auth.api.getSession({ headers }))?.user.email, "new@example.org");
+    await auth.api.requestPasswordReset({ body: { email: "new@example.org", redirectTo: "/reset-password" } });
+    assert.equal(sent[9].to, "new@example.org");
+    assert.match(sent[9].subject, /Reset/);
+    const final = newGame([player, users[2]], Date.now());
+    if (final.players[0].id === userId) final.players.reverse();
+    final.phase = "attack";
+    final.board.forEach(tile => { tile.owner = 0; });
+    final.board[0].armies = 500;
+    final.board[to] = { owner: 1, armies: 1 };
+    const finalId = await insert(final);
+    await submitMove(finalId, users[2].id, 0, attack);
+    await maintainGames();
+    assert.deepEqual(sent.slice(10).map(mail => mail.to), ["cam@example.org"]);
+    await setGameEmails(userId, true);
+    assert.equal(await gameEmailsEnabled(userId), true);
+  });
 });

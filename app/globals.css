@@ -143,9 +143,8 @@ fieldset > p { margin: 0; }
   .hero-map { width: 115%; right: -25%; opacity: .4; }
 }
 @container app-page (width <= 540px) {
-  .topbar { align-items: flex-start; }
-  .topbar nav { gap: .5rem .75rem; justify-content: flex-end; }
-  .topbar nav > span { display: none; }
+  .topbar { align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
+  .topbar nav { gap: .65rem .85rem; justify-content: flex-start; }
 }
 @media (width <= 540px) {
   .game-list li { flex-direction: column; align-items: stretch; }
@@ -410,3 +409,10 @@ html:has(.game-shell) { overflow: hidden; }
   }
   .map-action-row { flex-wrap: wrap; }
 }
+
+.topbar .settings-link { color: var(--gold); overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: .2em; }
+.settings-panel form { border-top: 1px solid var(--border); margin-top: 1.25rem; padding-top: 1.25rem; }
+.settings-panel small { color: var(--muted); overflow-wrap: anywhere; line-height: 1.4; }
+.settings-panel [role="status"] { color: #85df9f; }
+.email-option { display: flex; align-items: flex-start; gap: .6rem; }
+.email-option input { flex: none; }

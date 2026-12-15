@@ -3,6 +3,20 @@ import type { Resend } from "resend";
 import type { Game } from "./conquest.ts";
 import { pool } from "./db.ts";
 
+export async function gameEmailsEnabled(userId: string) {
+  const { rows } = await pool.query<{ game_emails: boolean }>('SELECT game_emails FROM "user" WHERE id = $1', [userId]);
+  return rows[0]?.game_emails === true;
+}
+
+export async function setGameEmails(userId: string, enabled: boolean) {
+  await pool.query(`
+    WITH changed AS (
+      UPDATE "user" SET game_emails = $2 WHERE id = $1 RETURNING id, game_emails
+    )
+    DELETE FROM conquest_email e USING changed c WHERE e.user_id = c.id AND NOT c.game_emails`,
+    [userId, enabled]);
+}
+
 export async function queueGameEmails(client: PoolClient, id: string, number: number, game: Game,
   previousWinner: number | null, previousOut: boolean[]) {
   const winner = previousWinner === null && game.winner !== null ? game.players[game.winner] : null;
@@ -24,7 +38,8 @@ export async function queueGameEmails(client: PoolClient, id: string, number: nu
 
     await client.query(
       `INSERT INTO conquest_email (game_id, user_id, subject, body)
-       SELECT game_id, user_id, $3, $4 FROM conquest_player WHERE game_id = $1 AND user_id = $2`,
+       SELECT p.game_id, p.user_id, $3, $4 FROM conquest_player p JOIN "user" u ON u.id = p.user_id
+       WHERE p.game_id = $1 AND p.user_id = $2 AND u.game_emails`,
       [id, player.id, subject, body.join("\n")],
     );
   }
@@ -36,8 +51,9 @@ export async function sendGameEmails(resend: Resend, from: string, url: string) 
   // Lease a small batch without holding a game lock during delivery.
   const { rows } = await pool.query<PendingEmail>(`
     WITH due AS (
-      SELECT id FROM conquest_email WHERE retry_at <= now()
-      ORDER BY retry_at LIMIT 6 FOR UPDATE SKIP LOCKED
+      SELECT e.id FROM conquest_email e JOIN "user" u ON u.id = e.user_id
+      WHERE u.game_emails AND e.retry_at <= now()
+      ORDER BY retry_at LIMIT 6 FOR UPDATE OF e SKIP LOCKED
     )
     UPDATE conquest_email e SET attempts = attempts + 1,
       retry_at = now() + interval '1 minute' * (2 ^ LEAST(attempts, 6))

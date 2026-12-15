@@ -30,7 +30,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 pushKey={session ? turnPushKeys()?.publicKey : undefined} />
               {session ? <>
                 {session.user.role?.split(",").includes("admin") && <Link href="/admin">Admin</Link>}
-                <span>{session.user.username}</span>
+                <Link href="/settings" className="settings-link" title="Account settings"
+                  aria-label={`${session.user.username || session.user.name}, account settings`}>
+                  {session.user.username || session.user.name}
+                </Link>
                 <SignOutLink />
               </> : <Link href="/login">Log in</Link>}
             </nav>

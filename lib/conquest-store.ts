@@ -153,7 +153,7 @@ export async function maintainGames() {
         const now = Date.now();
         if (row.state.phase !== "waiting" || !row.reminder_at || +row.reminder_at > now || row.state.deadline <= now) return;
         const player = row.state.players[row.state.turn];
-        const { rows } = await client.query<{ email: string }>('SELECT email FROM "user" WHERE id = $1', [player.id]);
+        const { rows } = await client.query<{ email: string }>('SELECT email FROM "user" WHERE id = $1 AND game_emails', [player.id]);
         if (rows[0]) {
           const result = await resend.emails.send({
             from,
