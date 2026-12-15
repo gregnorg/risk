@@ -30,7 +30,7 @@ test("email recipients, final elimination, retry, turn reminders and password re
   const { auth } = await import("../lib/auth.ts");
   await (await auth.$context).runMigrations();
   await pool.query(await readFile(new URL("../database/schema.sql", import.meta.url), "utf8"));
-  const { maintainGames, readGame, submitMove } = await import("../lib/conquest-store.ts");
+  const { maintainGames, readGame, submitMove, reconcileDeletedPlayers } = await import("../lib/conquest-store.ts");
   const users = ["Alice", "Bob", "Cam"].map(name => ({ id: name, name }));
   for (const { id } of users) {
     await pool.query(`INSERT INTO "user" (id,name,username,email,"emailVerified","createdAt","updatedAt")
@@ -100,4 +100,22 @@ test("email recipients, final elimination, retry, turn reminders and password re
   assert.equal(sent[7].to, "alice@example.org");
   assert.match(sent[7].subject, /Reset your WarTable password/);
   assert.ok(sent[7].text.includes("https://game.example.org/api/auth/reset-password/"));
+
+  const two = newGame(users.slice(0, 2), Date.now() - 86400000);
+  // Delete someone other than the player who already received the Game #3 reminder.
+  if (two.players[0].id === due.players[0].id) two.players.reverse();
+  const current = await insert(two);
+  await pool.query('DELETE FROM "user" WHERE id = $1', [two.players[0].id]);
+  await reconcileDeletedPlayers();
+  await maintainGames();
+  const { rows: [saved] } = await pool.query("SELECT * FROM conquest_game WHERE id = $1", [current]);
+  assert.equal(saved.revision, 1);
+  assert.equal(saved.state.players[0].out, true);
+  assert.equal(saved.state.turn, 1);
+  assert.equal(saved.state.phase, "waiting");
+  assert.equal(saved.state.board.filter((tile: Game["board"][number]) => tile.owner === null).length, 21);
+  assert.equal(+saved.deadline, saved.state.deadline);
+  assert.equal(+saved.reminder_at, +saved.deadline - 86400000);
+  assert.equal(sent.length, 8);
+  assert.equal((await pool.query("SELECT revision FROM conquest_game WHERE id = $1", [id])).rows[0].revision, 3);
 });

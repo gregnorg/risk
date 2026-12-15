@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { reconcileDeletedPlayers } from "@/lib/conquest-store";
 import { auth } from "@/lib/auth";
 
 export async function deletePlayer(form: FormData) {
@@ -13,5 +14,7 @@ export async function deletePlayer(form: FormData) {
   } catch {
     redirect("/admin?result=failed");
   }
+  // Maintenance retries if the account was deleted but game cleanup was interrupted.
+  await reconcileDeletedPlayers().catch(error => console.error("Game cleanup pending", error));
   redirect("/admin?result=deleted");
 }

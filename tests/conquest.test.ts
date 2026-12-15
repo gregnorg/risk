@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, newGame, play, reinforcement, tradeValue, validSet } from "../lib/conquest.ts";
+import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, newGame, play, reinforcement, removeDeletedPlayers, tradeValue, validSet } from "../lib/conquest.ts";
 import { connections, fortifySources, regions, territories, waterCrossings } from "../lib/world.ts";
 
 const hour = 3_600_000;
@@ -312,4 +312,50 @@ test("fortify sources need a spare army and a friendly neighbor", () => {
   assert.deepEqual(fortifySources(game), [origin]);
   game.board[neighbor].armies = 2;
   assert.deepEqual(fortifySources(game), [origin, territories[neighbor]]);
+});
+
+test("deleting a noncurrent player preserves the live turn and all army counts", () => {
+  const game = newGame(users.slice(0, 3), 0);
+  game.phase = "deploy";
+  game.troops = 4;
+  const original = structuredClone(game.board);
+  const deadline = game.deadline;
+  const deleted = game.players[1];
+  deleted.cards = game.deck.splice(0, 3);
+  const cards = [...deleted.cards];
+  assert.equal(removeDeletedPlayers(game, [deleted.id], 50), true);
+  assert.equal(deleted.out, true);
+  assert.deepEqual(deleted.cards, []);
+  assert.deepEqual(game.discard, cards);
+  assert.deepEqual(game.board, original.map(tile => tile.owner === 1 ? { ...tile, owner: null } : tile));
+  assert.equal(game.deadline, deadline);
+  assert.equal(game.turn, 0);
+  assert.equal(game.troops, 4);
+  assert.equal(game.phase, "deploy");
+  assert.equal(removeDeletedPlayers(game, [deleted.id], 100), false);
+  game.phase = "finished";
+  assert.equal(removeDeletedPlayers(game, [game.players[0].id], 100), false);
+});
+
+test("deletion resolves pending occupation and skips all deleted players without drawing a card", () => {
+  const game = newGame(users.slice(0, 3), 0);
+  const to = territories[0].adjacent[0];
+  game.phase = "attack";
+  game.board[0] = { owner: 0, armies: 7 };
+  game.board[to] = { owner: 0, armies: 0 };
+  game.occupation = { from: 0, to, minimum: 3 };
+  game.captured = true;
+  const deckSize = game.deck.length;
+  removeDeletedPlayers(game, game.players.slice(0, 2).map(p => p.id), 100);
+  assert.equal(game.occupation, null);
+  assert.deepEqual(game.board[0], { owner: null, armies: 4 });
+  assert.deepEqual(game.board[to], { owner: null, armies: 3 });
+  assert.equal(game.deck.length, deckSize);
+  assert.equal(game.turn, 2);
+  assert.equal(game.roundTurn, 1);
+  assert.equal(game.phase, "waiting");
+  assert.equal(game.deadline, 100 + 48 * hour);
+  removeDeletedPlayers(game, [game.players[2].id], 200);
+  assert.equal(game.phase, "finished");
+  assert.equal(game.winner, null);
 });

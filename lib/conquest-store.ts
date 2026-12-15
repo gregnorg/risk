@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { Resend } from "resend";
-import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, MoveError, newGame, play, type Game, type Move } from "./conquest.ts";
+import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, MoveError, newGame, play, removeDeletedPlayers, type Game, type Move } from "./conquest.ts";
 import { queueGameEmails, sendGameEmails } from "./game-email.ts";
 import { pool } from "./db.ts";
 import { withTransaction } from "./transaction.ts";
@@ -17,7 +17,9 @@ function deadlines(game: Game) {
 
 async function save(client: PoolClient, row: Row) {
   const { rows } = await client.query<{ revision: number }>(
-    `UPDATE conquest_game SET state = $2, deadline = $3, reminder_at = $4, revision = revision + 1
+    `UPDATE conquest_game SET state = $2, deadline = $3, revision = revision + 1,
+       reminder_at = CASE WHEN $2::jsonb->>'phase' = 'waiting' AND state->>'roundTurn' = $2::jsonb->>'roundTurn'
+                          THEN reminder_at ELSE $4 END
      WHERE id = $1 RETURNING revision`,
     [row.id, row.state, ...deadlines(row.state)],
   );
@@ -113,7 +115,23 @@ export async function listGames(userId?: string) {
   return rows;
 }
 
+// A deleted account disappears from the user table but keeps its seat in saved history.
+export async function reconcileDeletedPlayers() {
+  const { rows } = await pool.query<{ id: string; deleted: string[] }>(`
+    SELECT g.id, array_agg(player->>'id') AS deleted
+    FROM conquest_game g CROSS JOIN jsonb_array_elements(g.state->'players') player
+    WHERE g.deadline IS NOT NULL AND player->>'out' = 'false'
+      AND NOT EXISTS (SELECT FROM "user" u WHERE u.id = player->>'id')
+    GROUP BY g.id`);
+  for (const { id, deleted } of rows) {
+    await withGame(id, async (client, row) => {
+      if (removeDeletedPlayers(row.state, deleted, Date.now())) await save(client, row);
+    });
+  }
+}
+
 export async function maintainGames() {
+  await reconcileDeletedPlayers();
   const expired = await pool.query<{ id: string }>(
     "SELECT id FROM conquest_game WHERE deadline <= now() ORDER BY deadline LIMIT 100",
   );

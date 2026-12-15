@@ -147,6 +147,33 @@ export function advanceCapture(game: Game) {
   return false;
 }
 
+function neutralize(game: Game, seat: number) {
+  const player = game.players[seat];
+  for (const holding of game.board) {
+    if (holding.owner === seat) holding.owner = null;
+  }
+  game.discard.push(...player.cards.splice(0));
+  player.out = true;
+}
+
+export function removeDeletedPlayers(game: Game, deletedIds: string[], now: number) {
+  if (game.phase === "finished") return false;
+  let changed = false;
+  for (const [seat, player] of game.players.entries()) {
+    if (player.out || !deletedIds.includes(player.id)) continue;
+    if (seat === game.turn && game.occupation) occupy(game, game.occupation.minimum);
+    neutralize(game, seat);
+    game.log.push(`${player.name} was eliminated because their account was deleted. Their territories are now neutral.`);
+    changed = true;
+  }
+  if (changed && game.players[game.turn].out) {
+    game.captured = false;
+    game.troops = 0;
+    finishTurn(game, now);
+  }
+  return changed;
+}
+
 export function advanceExpired(game: Game, now: number) {
   if (game.phase === "finished" || game.deadline > now) return false;
   const player = game.players[game.turn];
@@ -157,9 +184,7 @@ export function advanceExpired(game: Game, now: number) {
     for (let i = 0; i < count; i++) holdings[randomBelow(holdings.length)].armies++;
     game.log.push(`${player.name} missed the start deadline. ${count} armies deployed automatically.`);
     if (player.misses >= 3) {
-      holdings.forEach((holding) => { holding.owner = null; });
-      game.discard.push(...player.cards.splice(0));
-      player.out = true;
+      neutralize(game, game.turn);
       game.log.push(`${player.name} was removed after three consecutive missed turns.`);
     }
   } else {

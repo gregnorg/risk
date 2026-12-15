@@ -61,7 +61,7 @@ export default async function AdminPage({ searchParams }: {
               <summary>Delete account</summary>
               <form action={deletePlayer}>
                 <input type="hidden" name="userId" value={player.id} />
-                <p>This permanently removes the player’s login and sessions. Games keep their history.</p>
+                <p>This permanently removes the player’s login and sessions. In active games, the player is eliminated and their armies become neutral. Games keep their history.</p>
                 <button type="submit">Delete {player.name}</button>
               </form>
             </details>}</td>
