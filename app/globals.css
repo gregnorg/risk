@@ -300,7 +300,14 @@ html:has(.game-shell) { overflow: hidden; }
 .stats-hand { margin-top: .7rem; }
 .stats-hand > span { margin-left: .5rem; }
 .hand { display: flex; flex-wrap: wrap; gap: .2rem .8rem; margin-top: .2rem; }
-.map-menu ol { margin: 0; padding-left: 2rem; overflow: auto; }
+.map-menu-layer:has(> [aria-label="Game history"]) { grid-column: 1 / -1; padding: 0; }
+.map-menu[aria-label="Game history"] {
+  width: 100%;
+  border-radius: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.map-menu ol { margin: 0; padding-left: 3rem; overflow: auto; overflow-wrap: anywhere; }
 .map-menu li { padding-block: .35rem; }
 .map-error {
   position: absolute;
