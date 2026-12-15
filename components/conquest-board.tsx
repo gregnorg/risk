@@ -46,7 +46,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const { unread, setUnread } = useUnreadChat(id, participant && menu !== "Chat");
   const marker = unread && <span className="chat-marker" role="img" aria-label="Unread chat messages" />;
   const myTurn = game.turn === game.seat && game.phase !== "finished";
-  const title = game.phase === "finished" ? game.winner === null ? "Game ended" : `${game.players[game.winner].name} conquered the world`
+  const title = game.phase === "finished" ? game.winner === null ? "Game ended" : `${game.players[game.winner].name} won the game`
     : myTurn ? "Your turn" : `${game.players[game.turn].name}’s turn`;
   const attacking = myTurn && game.phase === "attack";
   const deploying = myTurn && game.phase === "deploy";

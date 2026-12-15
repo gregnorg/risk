@@ -104,10 +104,6 @@ function finishTurn(game: Game, now: number) {
     draw(game);
     game.log.push(`${game.players[game.turn].name} earned a card.`);
   }
-  if (game.winner !== null) {
-    game.phase = "finished";
-    return;
-  }
   const offset = game.players.findIndex((_, i) => !game.players[(game.turn + i + 1) % game.players.length].out);
   if (offset < 0) {
     game.phase = "finished";
@@ -123,14 +119,7 @@ function finishTurn(game: Game, now: number) {
   game.log.push(`${game.players[game.turn].name} is up.`);
 }
 
-function awardVictory(game: Game) {
-  if (game.board.every(({ owner }) => owner === game.turn)) {
-    game.winner = game.turn;
-    game.log.push(`${game.players[game.turn].name} conquered the world.`);
-  }
-}
-
-function occupy(game: Game, count: number, now: number) {
+function occupy(game: Game, count: number) {
   const move = game.occupation;
   requireMove(move && Number.isInteger(count) && count >= move.minimum && count < game.board[move.from].armies,
     "Move at least the winning dice count and leave one army behind.");
@@ -138,8 +127,24 @@ function occupy(game: Game, count: number, now: number) {
   game.board[move.to].armies = count;
   game.occupation = null;
   game.log.push(`${game.players[game.turn].name} moved ${count} armies into ${territories[move.to].name}.`);
-  awardVictory(game);
-  if (game.winner !== null) finishTurn(game, now);
+  if (game.players[game.turn].cards.length >= 5) game.phase = "deploy";
+}
+
+// Also resolve captures saved before occupation took priority over trading.
+export function advanceCapture(game: Game) {
+  if (!game.occupation) return false;
+  if (game.players.every((player, index) => index === game.turn || player.out)) {
+    occupy(game, game.occupation.minimum);
+    game.winner = game.turn;
+    game.phase = "finished";
+    game.log.push(`${game.players[game.turn].name} won the game.`);
+    return true;
+  }
+  if (game.phase === "deploy") {
+    game.phase = "attack";
+    return true;
+  }
+  return false;
 }
 
 export function advanceExpired(game: Game, now: number) {
@@ -159,7 +164,10 @@ export function advanceExpired(game: Game, now: number) {
     }
   } else {
     game.log.push(`${player.name} ran out of time.`);
-    if (game.occupation) occupy(game, game.occupation.minimum, now);
+    if (game.occupation) {
+      advanceCapture(game);
+      if (game.occupation) occupy(game, game.occupation.minimum);
+    }
   }
   if (game.winner === null) finishTurn(game, now);
   return true;
@@ -243,13 +251,12 @@ export function play(game: Game, userId: string, move: Move, now: number) {
           eliminated.out = true;
           player.cards.push(...eliminated.cards.splice(0));
           game.log.push(`${player.name} eliminated ${eliminated.name}.`);
-          if (player.cards.length >= 5) game.phase = "deploy";
         }
       }
       break;
     }
     case "occupy":
-      occupy(game, move.count, now);
+      occupy(game, move.count);
       break;
     case "done-attacking":
       requireMove(game.phase === "attack", "You are not in the attack phase.");
@@ -270,6 +277,7 @@ export function play(game: Game, userId: string, move: Move, now: number) {
       finishTurn(game, now);
       break;
   }
+  advanceCapture(game);
   advanceCompletedDeployment(game);
 }
 

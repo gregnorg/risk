@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { advanceCompletedDeployment, advanceExpired, gameView, newGame, play, reinforcement, tradeValue, validSet } from "../lib/conquest.ts";
+import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, newGame, play, reinforcement, tradeValue, validSet } from "../lib/conquest.ts";
 import { connections, fortifySources, regions, territories, waterCrossings } from "../lib/world.ts";
 
 const hour = 3_600_000;
@@ -203,14 +203,14 @@ test("spectators and opponents receive card counts with only their own hand reve
 });
 
 test("auto attack stops at capture, then elimination forces a trade before further action", () => {
-  const game = setup();
+  const game = newGame(users.slice(0, 3), 0);
   const from = 0;
   const to = territories[from].adjacent[0];
   game.board.forEach((tile) => { tile.owner = 0; });
   game.board[from].armies = 500;
   game.board[to] = { owner: 1, armies: 1 };
-  const neutral = game.board.findIndex((_, id) => id !== from && id !== to);
-  game.board[neutral].owner = null;
+  const remaining = game.board.findIndex((_, id) => id !== from && id !== to);
+  game.board[remaining].owner = 2;
   game.players[0].cards = [0, 1, 2];
   game.players[1].cards = [3, 4];
   game.phase = "attack";
@@ -219,10 +219,69 @@ test("auto attack stops at capture, then elimination forces a trade before furth
   assert.deepEqual(game.occupation, { from, to, minimum: 3 });
   assert.equal(game.players[1].out, true);
   assert.deepEqual(game.players[0].cards, [0, 1, 2, 3, 4]);
+  const id = game.players[0].id;
+  assert.equal(gameView(game, id).phase, "attack");
+  const trade = { type: "trade" as const, cards: [0, 1, 2], bonus: 0 };
+  assert.throws(() => play(game, id, trade, 0), /captured territory/);
+  // Earlier saves entered deployment before the player moved in.
+  const saved = structuredClone(game);
+  saved.phase = "deploy";
+  assert.equal(advanceCapture(saved), true);
+  assert.equal(gameView(saved, id).phase, "attack");
+  play(saved, id, { type: "occupy", count: 3 }, 0);
+  play(saved, id, trade, 0);
+  assert.equal(saved.troops, 4);
   play(game, game.players[0].id, { type: "occupy", count: 3 }, 0);
   assert.equal(game.board[to].armies, 3);
   assert.equal(advanceCompletedDeployment(game), false);
   assert.throws(() => play(game, game.players[0].id, { type: "done-deploying" }, 0), /trade/i);
+  assert.equal(gameView(game, id).phase, "deploy");
+  play(game, id, trade, 0);
+  play(game, id, { type: "deploy", to: from, count: 4 }, 0);
+  assert.equal(gameView(game, id).phase, "attack");
+});
+
+test("eliminating the last opponent wins immediately even with neutral land and five cards", () => {
+  const game = setup();
+  const id = game.players[0].id;
+  const to = territories[0].adjacent[0];
+  game.board.forEach((tile) => { tile.owner = 0; });
+  game.board[0].armies = 500;
+  game.board[to] = { owner: 1, armies: 1 };
+  game.board.find((_, i) => i !== 0 && i !== to)!.owner = null;
+  game.players[0].cards = game.deck.splice(0, 3);
+  game.players[1].cards = game.deck.splice(0, 2);
+  game.phase = "attack";
+  play(game, id, { type: "attack", from: 0, to, dice: 3, auto: true }, 0);
+  assert.equal(game.phase, "finished");
+  assert.equal(game.winner, 0);
+  assert.equal(game.occupation, null);
+  assert.equal(game.board[to].armies, 3);
+  assert.equal(game.players[0].cards.length, 5);
+  assert.equal(game.trades, 0);
+  assert.equal(advanceExpired(game, game.deadline), false);
+  assert.throws(() => play(game, id, { type: "start" }, 0), /cannot act/);
+});
+
+test("a saved final capture resolves on reload or expiry", () => {
+  const game = setup();
+  game.phase = "deploy";
+  game.players[0].cards = game.deck.splice(0, 5);
+  game.players[1].out = true;
+  game.board.forEach((tile) => { tile.owner = 0; });
+  const to = territories[0].adjacent[0];
+  game.board[to].armies = 0;
+  game.occupation = { from: 0, to, minimum: 1 };
+  const expired = structuredClone(game);
+  assert.equal(advanceCapture(game), true);
+  assert.equal(advanceCapture(game), false);
+  assert.equal(advanceExpired(expired, expired.deadline), true);
+  for (const result of [game, expired]) {
+    assert.equal(result.phase, "finished");
+    assert.equal(result.winner, 0);
+    assert.equal(result.occupation, null);
+    assert.equal(result.board[to].armies, 1);
+  }
 });
 
 test("fortification follows a friendly chain and ends the turn after one move", () => {

@@ -28,8 +28,8 @@ The tunnel uses outbound connections. The host port can stay on its default loop
 - A player has 48 hours to start their turn, then a full hour to finish. One reminder is due after 24 hours if the turn has not started.
 - Missing the start deadline deploys armies randomly and ends the turn. The third consecutive miss removes the player, neutralizes their armies, and discards their hand. Starting a turn resets the miss count.
 - Players deploy armies, then attack adjacent territories. Auto attack rolls three dice until it takes the territory or the attacker can no longer roll three. A capture requires moving at least the number of winning attack dice into the territory, with at least one army left behind.
-- One optional fortification moves armies along a friendly path and ends the turn. Capturing any territory earns one card, including on an active-turn timeout. An active-turn timeout forfeits unused reinforcements and completes any pending occupation with the minimum move.
-- Card set values escalate globally. Players with five or more cards must trade before continuing. Eliminating an opponent transfers their hand. Conquering every territory wins.
+- One optional fortification moves armies along a friendly path and ends the turn. Capturing territory earns one card at the end of a non-winning turn, including on an active-turn timeout. An active-turn timeout forfeits unused reinforcements and completes any pending occupation with the minimum move.
+- Card set values escalate globally. Players with five or more cards must trade before continuing. Eliminating an opponent transfers their hand. Move armies into the captured territory before trading. Eliminating the last opponent wins immediately, even if neutral territories remain. The minimum armies move in automatically and no trade is required.
 
 ## Checks
 
