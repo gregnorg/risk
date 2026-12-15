@@ -234,18 +234,21 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         <thead><tr>
           <th scope="col">Player</th>
           <th scope="col">Countries occupied</th>
+          <th scope="col">Armies</th>
           <th scope="col">Cards</th>
           <th scope="col">Expected armies</th>
         </tr></thead>
         <tbody>{seats.map(index => {
           const player = game.players[index];
+          const holdings = game.board.filter(tile => tile.owner === index);
           return <tr key={index} aria-current={index === activeSeat ? "true" : undefined}>
             <th scope="row">
               <span className="swatch" style={{ background: playerColors[index] }} />{" "}
               {player.out ? <s>{player.name}</s> : player.name}{index === game.seat && " (you)"}
               {index === activeSeat && <small>Current turn</small>}
             </th>
-            <td>{game.board.filter(tile => tile.owner === index).length}</td>
+            <td>{holdings.length}</td>
+            <td>{holdings.reduce((total, tile) => total + tile.armies, 0)}</td>
             <td>{player.count}</td>
             <td>{player.nextArmies ? `+${player.nextArmies}` : "—"}</td>
           </tr>;

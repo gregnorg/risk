@@ -340,14 +340,15 @@ html:has(.game-shell) { overflow: hidden; }
 .chat-messages strong { color: var(--gold); }
 .chat-messages time { font-size: .8rem; margin-left: .55rem; color: var(--muted); }
 .chat-messages article div { white-space: pre-wrap; margin-top: .2rem; }
-.map-menu[aria-label="Player stats"] { width: min(38rem, 100%); grid-template-columns: minmax(0, 1fr); }
+.map-menu[aria-label="Player stats"] { width: min(44rem, 100%); grid-template-columns: minmax(0, 1fr); }
 .player-summary { font-size: .9rem; }
 .player-summary table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
 .player-summary th, .player-summary td {
   padding: .42rem .2rem; text-align: center; border-bottom: 1px solid var(--border); overflow-wrap: anywhere;
 }
-.player-summary th:first-child { width: 38%; text-align: left; }
-.player-summary th:nth-child(3) { width: 14%; }
+.player-summary th:first-child { width: 32%; text-align: left; }
+.player-summary th:nth-child(3) { width: 15%; }
+.player-summary th:nth-child(4) { width: 13%; }
 .player-summary thead, .player-summary small, .stats-hand > span { color: var(--muted); }
 .player-summary thead { font-size: .8rem; }
 .player-summary small { display: block; font-weight: 500; }
