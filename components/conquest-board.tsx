@@ -228,7 +228,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
             <th scope="row">
               <span className="swatch" style={{ background: playerColors[index] }} />{" "}
               {player.out ? <s>{player.name}</s> : player.name}{index === game.seat && " (you)"}
-              {player.out ? <small>Eliminated</small> : index === activeSeat ? <small>Current turn</small> : null}
+              {index === activeSeat && <small>Current turn</small>}
             </th>
             <td>{game.board.filter(tile => tile.owner === index).length}</td>
             <td>{player.count}</td>
