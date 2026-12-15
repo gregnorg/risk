@@ -175,20 +175,37 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     <button disabled={cards.length !== 3} onClick={() => void submit({ type: "trade", cards, bonus })}>Trade set</button>
   </>;
 
-  const playerStats = (
+  const activeSeat = game.phase === "finished" ? -1 : game.turn;
+  const seats = game.players.map((_, index) => index).filter(index => index !== activeSeat);
+  if (activeSeat >= 0) seats.push(activeSeat);
+  const playerStats = menu === "Player stats" && (
     <div className="player-summary">
-      <ul className="player-list" aria-label="Players">{game.players.map((player, index) => (
-        <li key={index} className={game.turn === index && game.phase !== "finished" ? "current-player" : ""}>
-          <span className="swatch" style={{ background: playerColors[index] }} />
-          <strong>{player.name}{index === game.seat && " (you)"}</strong>
-          <span>{player.out ? "Eliminated" : `${player.count} ${player.count === 1 ? "card" : "cards"}`}</span>
-          {!player.out && game.phase !== "finished" && <span>+{player.nextArmies} armies next turn</span>}
-        </li>
-      ))}</ul>
-      {game.hand.length > 0 && <details>
-        <summary>Your cards ({game.hand.length})</summary>
-        <ul className="hand">{game.hand.map((card) => <li key={card.id}>{cardLabel(card)}</li>)}</ul>
-      </details>}
+      <table aria-label="Player stats">
+        <thead><tr>
+          <th scope="col">Player</th>
+          <th scope="col">Countries occupied</th>
+          <th scope="col">Cards</th>
+          <th scope="col">Expected armies</th>
+        </tr></thead>
+        <tbody>{seats.map(index => {
+          const player = game.players[index];
+          return <tr key={index} aria-current={index === activeSeat ? "true" : undefined}>
+            <th scope="row">
+              <span className="swatch" style={{ background: playerColors[index] }} />{" "}
+              {player.out ? <s>{player.name}</s> : player.name}{index === game.seat && " (you)"}
+              {player.out ? <small>Eliminated</small> : index === activeSeat ? <small>Current turn</small> : null}
+            </th>
+            <td>{game.board.filter(tile => tile.owner === index).length}</td>
+            <td>{player.count}</td>
+            <td>{player.nextArmies ? `+${player.nextArmies}` : "—"}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+      {participant && <div className="stats-hand">
+        <strong>Your cards</strong>
+        {game.hand.length ? <ul className="hand">{game.hand.map(card =>
+          <li key={card.id}>{cardLabel(card)}</li>)}</ul> : <span>None</span>}
+      </div>}
     </div>
   );
   const history = (
