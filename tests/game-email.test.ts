@@ -119,10 +119,11 @@ test("email recipients, final elimination, retry, turn reminders and password re
   assert.equal(sent.length, 8);
   assert.equal((await pool.query("SELECT revision FROM conquest_game WHERE id = $1", [id])).rows[0].revision, 3);
 
-  await t.test("settings update active names and verify new addresses while game emails are off", async () => {
+  await t.test("settings update active names and verify new addresses while game emails are off", async settings => {
     const { gameEmailsEnabled, setGameEmails } = await import("../lib/game-email.ts");
+    const password = crypto.randomUUID();
     const signup = await auth.api.signUpEmail({ returnHeaders: true,
-      body: { name: "Dana", username: "Dana", email: "dana@example.org", password: crypto.randomUUID() } });
+      body: { name: "Dana", username: "Dana", email: "dana@example.org", password } });
     const headers = new Headers({ cookie: signup.headers.getSetCookie().map(c => c.split(";")[0]).join("; ") });
     const userId = signup.response.user.id;
     const player = { id: userId, name: "Dana" };
@@ -160,5 +161,25 @@ test("email recipients, final elimination, retry, turn reminders and password re
     assert.deepEqual(sent.slice(10).map(mail => mail.to), ["cam@example.org"]);
     await setGameEmails(userId, true);
     assert.equal(await gameEmailsEnabled(userId), true);
+
+    await settings.test("self-deletion requires the current password and preserves other players and game history", async () => {
+      await assert.rejects(auth.api.deleteUser({ headers, body: {} }), /current password/i);
+      await assert.rejects(auth.api.deleteUser({ headers, body: { password: "incorrect" } }), /invalid password/i);
+      assert.equal((await auth.api.getSession({ headers }))?.user.id, userId);
+      const before = (await readGame(gameId))!.game;
+      const finished = await readGame(finalId);
+      const second = await auth.api.signInEmail({ body: { email: "new@example.org", password } });
+      assert.ok(second.token);
+      await auth.api.deleteUser({ headers, body: { password } });
+      assert.equal(await auth.api.getSession({ headers }), null);
+      assert.equal((await pool.query('SELECT FROM "session" WHERE "userId" = $1', [userId])).rowCount, 0);
+      assert.equal((await pool.query('SELECT FROM "user" WHERE id = $1', [userId])).rowCount, 0);
+      assert.equal((await pool.query('SELECT FROM conquest_player WHERE game_id = $1', [gameId])).rowCount, 1);
+      const after = (await readGame(gameId))!.game;
+      assert.equal(after.players[0].out, true);
+      assert.equal(after.turn, 1);
+      assert.deepEqual(after.board, before.board.map(tile => tile.owner === 0 ? { ...tile, owner: null } : tile));
+      assert.deepEqual(await readGame(finalId), finished);
+    });
   });
 });

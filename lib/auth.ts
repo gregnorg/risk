@@ -1,8 +1,9 @@
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, username } from "better-auth/plugins";
 import { hostname, networkInterfaces } from "node:os";
 import { Resend } from "resend";
+import { reconcileDeletedPlayers } from "./conquest-store.ts";
 import { pool } from "./db.ts";
 
 const port = process.env.PORT ?? "3000";
@@ -34,7 +35,24 @@ export const auth = betterAuth({
     protocol: process.env.NODE_ENV === "production" ? "https" : "http",
   },
   database: pool,
-  user: { changeEmail: { enabled: true } },
+  user: {
+    changeEmail: { enabled: true },
+    deleteUser: {
+      enabled: true,
+      afterDelete: async () => {
+        // Maintenance retries if the account is gone but game cleanup was interrupted.
+        await reconcileDeletedPlayers().catch(error => console.error("Game cleanup pending", error));
+      },
+    },
+  },
+  hooks: {
+    before: createAuthMiddleware(async ctx => {
+      // Require password verification even for a freshly signed-in session.
+      if (ctx.path === "/delete-user" && !ctx.body?.password) {
+        throw new APIError("BAD_REQUEST", { message: "Enter your current password." });
+      }
+    }),
+  },
   emailVerification: {
     sendOnSignUp: false,
     sendVerificationEmail: async ({ user, url }) => {
@@ -88,6 +106,7 @@ export const auth = betterAuth({
     customRules: {
       "/sign-in/email": { window: 60, max: 10 },
       "/sign-up/email": { window: 60, max: 5 },
+      "/delete-user": { window: 300, max: 5 },
       "/change-email": { window: 300, max: 3 },
       "/send-verification-email": { window: 300, max: 3 },
       "/request-password-reset": { window: 300, max: 3 },

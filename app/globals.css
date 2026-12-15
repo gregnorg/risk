@@ -417,3 +417,5 @@ html:has(.game-shell) { overflow: hidden; }
 .settings-panel [role="status"] { color: #85df9f; }
 .email-option { display: flex; align-items: flex-start; gap: .6rem; }
 .email-option input { flex: none; }
+.delete-account > button { width: 100%; margin-top: 1.25rem; color: #ffa39b; }
+.delete-account fieldset > button:last-child { background: #ff918c; color: #301111; }

@@ -45,6 +45,8 @@ export function SettingsForm({ username, email, gameEmails, saveEmails }: {
   const [name, setName] = useState(username);
   const [address, setAddress] = useState("");
   const [enabled, setEnabled] = useState(gameEmails);
+  const [deleting, setDeleting] = useState(false);
+  const [password, setPassword] = useState("");
 
   return <>
     <Setting label="Save username" disabled={name === username} submit={async () => {
@@ -89,5 +91,27 @@ export function SettingsForm({ username, email, gameEmails, saveEmails }: {
       </label>
       <small>Password resets and email verification links will still arrive when requested.</small>
     </Setting>
+    <div className="delete-account">
+      {deleting ? <Setting label="Permanently delete my account" disabled={!password} submit={async () => {
+        const { error } = await authClient.deleteUser({ password });
+        if (error) throw new Error(error.message || "Could not delete your account.");
+        window.location.replace("/");
+        return "Account deleted.";
+      }}>
+        <h2>Delete your account?</h2>
+        <small>This permanently removes your login and chat messages and signs you out everywhere.
+          Your armies become neutral in active games. Your username stays in game history.</small>
+        <label>Current password
+          <input type="password" autoComplete="current-password" required autoFocus
+            value={password} onChange={event => setPassword(event.target.value)} />
+        </label>
+        <button type="button" className="secondary" onClick={() => {
+          setPassword("");
+          setDeleting(false);
+        }}>Cancel</button>
+      </Setting> : <button type="button" className="secondary" onClick={() => setDeleting(true)}>
+        Delete my account
+      </button>}
+    </div>
   </>;
 }
