@@ -236,6 +236,9 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
           </tr>;
         })}</tbody>
       </table>
+      {game.phase !== "finished" && <div className="stats-trade">
+        Next card trade-in <strong>{game.trade} armies</strong>
+      </div>}
       {participant && <div className="stats-hand">
         <strong>Your cards</strong>
         {game.hand.length ? <ul className="hand">{game.hand.map(card =>

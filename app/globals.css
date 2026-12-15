@@ -319,6 +319,8 @@ html:has(.game-shell) { overflow: hidden; }
 .player-summary small { display: block; font-weight: 500; }
 .player-summary [aria-current] { background: var(--raised); }
 .player-summary [aria-current] small { color: var(--gold); }
+.stats-trade { display: flex; justify-content: space-between; gap: .5rem; margin-top: .7rem; }
+.stats-trade strong { color: var(--gold); }
 .stats-hand { margin-top: .7rem; }
 .stats-hand > span { margin-left: .5rem; }
 .hand { display: flex; flex-wrap: wrap; gap: .2rem .8rem; margin-top: .2rem; }
