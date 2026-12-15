@@ -21,7 +21,10 @@ export function GameList({ games, removeGame }: GameListProps) {
             </Fragment>
           ))}</span>
         </div>
-        <span>{game.phase === "finished" ? game.winner ? `${game.winner} won` : "Game ended" : `${game.current}’s turn`}</span>
+        <span>
+          {game.myTurn && <span className="swatch turn-dot" role="img" aria-label="Your turn" />}
+          {game.phase === "finished" ? game.winner ? `${game.winner} won` : "Game ended" : `${game.current}’s turn`}
+        </span>
       </Link>
       {removeGame && game.phase === "finished" && <form action={removeGame.bind(null, game.id)}>
         <button className="secondary" aria-label={`Remove Game #${game.number} from My games`}>Remove from My games</button>

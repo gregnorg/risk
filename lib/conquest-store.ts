@@ -4,6 +4,7 @@ import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, M
 import { queueGameEmails, sendGameEmails } from "./game-email.ts";
 import { pool } from "./db.ts";
 import { withTransaction } from "./transaction.ts";
+import { currentTurnCondition } from "./turn-count.ts";
 
 type Row = { id: string; game_number: number; state: Game; revision: number; reminder_at: Date | null };
 const day = 86_400_000;
@@ -105,13 +106,14 @@ export async function listGames(userId?: string) {
   const relation = userId ? "JOIN conquest_player p ON p.game_id = g.id AND p.user_id = $1 AND NOT p.hidden" : "";
   const { rows } = await pool.query<{
     id: string; number: number; players: { name: string; out: boolean }[];
-    phase: Game["phase"]; current: string; winner: string | null;
+    phase: Game["phase"]; current: string; winner: string | null; myTurn: boolean;
   }>(`SELECT g.id, g.game_number AS number,
+           ${userId ? `(${currentTurnCondition}) IS TRUE` : "false"} AS "myTurn",
            (SELECT jsonb_agg(jsonb_build_object('name', player->>'name', 'out', player->'out') ORDER BY seat)
             FROM jsonb_array_elements(g.state->'players') WITH ORDINALITY AS roster(player, seat)) AS players,
            g.state->>'phase' AS phase, g.state->'players'->((g.state->>'turn')::int)->>'name' AS current,
            g.state->'players'->((g.state->>'winner')::int)->>'name' AS winner
-    FROM conquest_game g ${relation} ORDER BY g.game_number DESC`, userId ? [userId] : []);
+    FROM conquest_game g ${relation} ORDER BY "myTurn" DESC, g.game_number DESC`, userId ? [userId] : []);
   return rows;
 }
 

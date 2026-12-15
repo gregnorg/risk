@@ -48,4 +48,20 @@ test("game numbers survive migration and finished games are hidden per player", 
   assert.deepEqual((await listGames("b")).map(g => g.number), [2]);
   assert.deepEqual((await listGames("a")).map(g => g.number), [1]);
   assert.deepEqual(await listGames(), games);
+
+  const roster = waiting.players.map((player, i) => ({ ...player, id: i ? "b" : "a" }));
+  await pool.query("UPDATE conquest_game SET state = $1, deadline = now() + interval '1 hour' WHERE id = $2",
+    [{ ...waiting, players: roster }, active]);
+  for (const [phase, turn, hours] of [["attack", 1, 1], ["waiting", 0, 1], ["waiting", 1, -1]] as const) {
+    const id = crypto.randomUUID();
+    await pool.query("INSERT INTO conquest_game (id,state,deadline) VALUES ($1,$2,now() + $3 * interval '1 hour')",
+      [id, { phase, players: roster, turn }, hours]);
+    await pool.query("INSERT INTO conquest_player (game_id,user_id) VALUES ($1,'a'),($1,'b')", [id]);
+  }
+  assert.deepEqual((await listGames("b")).map(g => [g.number, g.myTurn]),
+    [[4, true], [2, true], [6, false], [5, false]]);
+  assert.deepEqual((await listGames("a")).map(g => [g.number, g.myTurn]),
+    [[5, true], [6, false], [4, false], [1, false]]);
+  assert.deepEqual((await listGames()).map(g => g.number), [6, 5, 4, 3, 2, 1]);
+  assert.ok((await listGames()).every(g => !g.myTurn));
 });

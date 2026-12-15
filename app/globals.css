@@ -115,6 +115,7 @@ fieldset > p { margin: 0; }
 .game-list button { font-size: .875rem; }
 .game-list a:hover { background: var(--raised); }
 .game-list span { color: var(--muted); }
+.game-list .turn-dot { background: var(--gold); margin-right: .45rem; vertical-align: .05em; }
 .swatch { width: .68rem; height: .68rem; display: inline-block; border-radius: 50%; flex: 0 0 auto; }
 .world-map { position: relative; width: 100%; container-type: inline-size; }
 .world-map svg { display: block; width: 100%; height: auto; }
