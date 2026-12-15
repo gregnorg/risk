@@ -117,15 +117,15 @@ export async function listGames(userId?: string) {
 
 // A deleted account disappears from the user table but keeps its seat in saved history.
 export async function reconcileDeletedPlayers() {
-  const { rows } = await pool.query<{ id: string; deleted: string[] }>(`
-    SELECT g.id, array_agg(player->>'id') AS deleted
+  const { rows } = await pool.query<{ id: string; deleted: string[] | null }>(`
+    SELECT g.id, ARRAY_AGG(player->>'id') FILTER (WHERE u.id IS NULL) AS deleted
     FROM conquest_game g CROSS JOIN jsonb_array_elements(g.state->'players') player
+    LEFT JOIN "user" u ON u.id = player->>'id'
     WHERE g.deadline IS NOT NULL AND player->>'out' = 'false'
-      AND NOT EXISTS (SELECT FROM "user" u WHERE u.id = player->>'id')
-    GROUP BY g.id`);
+    GROUP BY g.id HAVING count(*) = 1 OR count(u.id) < count(*)`);
   for (const { id, deleted } of rows) {
     await withGame(id, async (client, row) => {
-      if (removeDeletedPlayers(row.state, deleted, Date.now())) await save(client, row);
+      if (removeDeletedPlayers(row.state, deleted ?? [], Date.now())) await save(client, row);
     });
   }
 }

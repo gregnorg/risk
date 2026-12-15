@@ -148,9 +148,10 @@ test("misses deploy armies, then neutralize holdings and discard the hand on the
   assert.deepEqual(game.players[0].cards, []);
   assert.deepEqual(game.discard, hand);
   assert.equal(game.turn, 1);
-  advanceExpired(game, game.deadline);
   assert.equal(game.phase, "finished");
-  assert.equal(game.winner, null);
+  assert.equal(game.winner, 1);
+  assert.equal(advanceExpired(game, game.deadline), false);
+  assert.equal(game.players[1].misses, 2);
 });
 
 test("expired occupation moves the minimum, preserves the conquest, and draws from reshuffled discards", () => {
@@ -391,10 +392,25 @@ test("deletion resolves pending occupation and skips all deleted players without
   assert.deepEqual(game.board[to], { owner: null, armies: 3 });
   assert.equal(game.deck.length, deckSize);
   assert.equal(game.turn, 2);
-  assert.equal(game.roundTurn, 1);
-  assert.equal(game.phase, "waiting");
-  assert.equal(game.deadline, 100 + 48 * hour);
-  removeDeletedPlayers(game, [game.players[2].id], 200);
+  assert.equal(game.roundTurn, 0);
+  assert.equal(game.phase, "finished");
+  assert.equal(game.winner, 2);
+});
+
+test("deleting the last opponent during deployment ends the game without another action", () => {
+  const game = setup();
+  game.phase = "deploy";
+  game.troops = 7;
+  assert.ok(removeDeletedPlayers(game, [game.players[1].id], 100));
+  assert.equal(game.phase, "finished");
+  assert.equal(game.winner, 0);
+  assert.equal(game.troops, 0);
+  assert.equal(removeDeletedPlayers(game, [game.players[1].id], 200), false);
+});
+
+test("deleting all players together leaves no winner", () => {
+  const game = setup();
+  removeDeletedPlayers(game, game.players.map(p => p.id), 200);
   assert.equal(game.phase, "finished");
   assert.equal(game.winner, null);
 });

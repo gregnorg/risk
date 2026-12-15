@@ -82,6 +82,9 @@ test("email recipients, final elimination, retry, turn reminders and password re
   assert.ok(sent[4].text.includes(new Date(due.deadline).toUTCString()));
 
   const missed = newGame(users, Date.now() - 2 * 86400000);
+  // Later delete this same account so the earlier timeout game still has two players.
+  const deletedId = users.slice(0, 2).find(u => u.id !== due.players[0].id)!.id;
+  missed.players.sort((a, b) => Number(b.id === deletedId) - Number(a.id === deletedId));
   missed.players[0].misses = 2;
   await insert(missed);
   fail = true;
@@ -112,14 +115,42 @@ test("email recipients, final elimination, retry, turn reminders and password re
   assert.equal(saved.revision, 1);
   assert.equal(saved.state.players[0].out, true);
   assert.equal(saved.state.turn, 1);
-  assert.equal(saved.state.phase, "waiting");
+  assert.equal(saved.state.phase, "finished");
+  assert.equal(saved.state.winner, 1);
   assert.equal(saved.state.board.filter((tile: Game["board"][number]) => tile.owner === null).length, 21);
-  assert.equal(+saved.deadline, saved.state.deadline);
-  assert.equal(+saved.reminder_at, +saved.deadline - 86400000);
-  assert.equal(sent.length, 8);
+  assert.equal(saved.deadline, null);
+  assert.equal(saved.reminder_at, null);
+  await maintainGames();
+  assert.equal(sent.length, 9);
+  assert.equal(sent[8].to, two.players[1].id.toLowerCase() + "@example.org");
+  assert.match(sent[8].subject, /You won/);
   assert.equal((await pool.query("SELECT revision FROM conquest_game WHERE id = $1", [id])).rows[0].revision, 3);
 
+  await t.test("the third miss ends a duel once and old solo games finish before their deadline", async () => {
+    const remaining = users.filter(user => user.id !== deletedId);
+    const duel = newGame(remaining, Date.now() - 2 * 86400000);
+    duel.players[0].misses = 2;
+    const duelId = await insert(duel);
+    const solo = newGame(remaining, Date.now());
+    solo.players[1].out = true;
+    solo.board.forEach(tile => { if (tile.owner === 1) tile.owner = null; });
+    const soloId = await insert(solo);
+    await maintainGames();
+    await maintainGames();
+    for (const [gameId, winner] of [[duelId, 1], [soloId, 0]] as const) {
+      const result = await readGame(gameId);
+      assert.equal(result?.revision, 1);
+      assert.equal(result?.game.phase, "finished");
+      assert.equal(result?.game.winner, winner);
+      const notices = sent.filter(mail => mail.text.includes(gameId));
+      assert.equal(notices.length, 2);
+      assert.equal(notices.filter(mail => mail.subject.startsWith("You won")).length, 1);
+    }
+    assert.equal(sent.filter(mail => mail.text.includes(duelId) && mail.text.includes("three consecutive")).length, 1);
+  });
+
   await t.test("settings update active names and verify new addresses while game emails are off", async settings => {
+    const initialCount = sent.length;
     const { gameEmailsEnabled, setGameEmails } = await import("../lib/game-email.ts");
     const password = crypto.randomUUID();
     const signup = await auth.api.signUpEmail({ returnHeaders: true,
@@ -138,17 +169,17 @@ test("email recipients, final elimination, retry, turn reminders and password re
     await auth.api.updateUser({ headers, body: { username: "NewName", name: "NewName" } });
     assert.equal((await readGame(gameId))?.game.players[0].name, "NewName");
     await maintainGames();
-    assert.equal(sent.length, 8);
+    assert.equal(sent.length, initialCount);
     await auth.api.changeEmail({ headers, body: { newEmail: "new@example.org", callbackURL: "/settings" } });
-    assert.equal(sent[8].to, "new@example.org");
+    assert.equal(sent[initialCount].to, "new@example.org");
     assert.equal((await auth.api.getSession({ headers }))?.user.email, "dana@example.org");
-    const link = new URL(sent[8].text.split("\n\n")[1]);
+    const link = new URL(sent[initialCount].text.split("\n\n")[1]);
     const token = link.searchParams.get("token")!;
     await auth.api.verifyEmail({ headers, query: { token } });
     assert.equal((await auth.api.getSession({ headers }))?.user.email, "new@example.org");
     await auth.api.requestPasswordReset({ body: { email: "new@example.org", redirectTo: "/reset-password" } });
-    assert.equal(sent[9].to, "new@example.org");
-    assert.match(sent[9].subject, /Reset/);
+    assert.equal(sent[initialCount + 1].to, "new@example.org");
+    assert.match(sent[initialCount + 1].subject, /Reset/);
     const final = newGame([player, users[2]], Date.now());
     if (final.players[0].id === userId) final.players.reverse();
     final.phase = "attack";
@@ -158,7 +189,7 @@ test("email recipients, final elimination, retry, turn reminders and password re
     const finalId = await insert(final);
     await submitMove(finalId, users[2].id, 0, attack);
     await maintainGames();
-    assert.deepEqual(sent.slice(10).map(mail => mail.to), ["cam@example.org"]);
+    assert.deepEqual(sent.slice(initialCount + 2).map(mail => mail.to), ["cam@example.org"]);
     await setGameEmails(userId, true);
     assert.equal(await gameEmailsEnabled(userId), true);
 
@@ -178,6 +209,8 @@ test("email recipients, final elimination, retry, turn reminders and password re
       const after = (await readGame(gameId))!.game;
       assert.equal(after.players[0].out, true);
       assert.equal(after.turn, 1);
+      assert.equal(after.winner, 1);
+      assert.equal(after.phase, "finished");
       assert.deepEqual(after.board, before.board.map(tile => tile.owner === 0 ? { ...tile, owner: null } : tile));
       assert.deepEqual(await readGame(finalId), finished);
     });

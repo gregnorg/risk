@@ -139,16 +139,24 @@ function occupy(game: Game, count: number) {
   if (game.players[game.turn].cards.length >= 5) game.phase = "deploy";
 }
 
+function finishIfLastPlayer(game: Game) {
+  if (game.phase === "finished") return false;
+  const winner = game.players.findIndex(player => !player.out);
+  if (winner < 0 || game.players.some((player, i) => i !== winner && !player.out)) return false;
+  if (game.occupation) occupy(game, game.occupation.minimum);
+  game.turn = winner;
+  game.winner = winner;
+  game.phase = "finished";
+  game.troops = 0;
+  game.captured = false;
+  game.log.push(`${game.players[winner].name} won the game.`);
+  return true;
+}
+
 // Also resolve captures saved before occupation took priority over trading.
 export function advanceCapture(game: Game) {
   if (!game.occupation) return false;
-  if (game.players.every((player, index) => index === game.turn || player.out)) {
-    occupy(game, game.occupation.minimum);
-    game.winner = game.turn;
-    game.phase = "finished";
-    game.log.push(`${game.players[game.turn].name} won the game.`);
-    return true;
-  }
+  if (finishIfLastPlayer(game)) return true;
   if (game.phase === "deploy") {
     game.phase = "attack";
     return true;
@@ -175,6 +183,8 @@ export function removeDeletedPlayers(game: Game, deletedIds: string[], now: numb
     game.log.push(`${player.name} was eliminated because their account was deleted. Their territories are now neutral.`);
     changed = true;
   }
+  // Resolve the entire batch first so another deleted account cannot be awarded a win.
+  if (finishIfLastPlayer(game)) return true;
   if (changed && game.players[game.turn].out) {
     game.captured = false;
     game.troops = 0;
@@ -184,6 +194,8 @@ export function removeDeletedPlayers(game: Game, deletedIds: string[], now: numb
 }
 
 export function advanceExpired(game: Game, now: number) {
+  // Older saves may already have a sole survivor with a pending deadline.
+  if (finishIfLastPlayer(game)) return true;
   if (game.phase === "finished" || game.deadline > now) return false;
   const player = game.players[game.turn];
   if (game.phase === "waiting") {
@@ -195,6 +207,7 @@ export function advanceExpired(game: Game, now: number) {
     if (player.misses >= 3) {
       neutralize(game, game.turn);
       game.log.push(`${player.name} was removed after three consecutive missed turns.`);
+      if (finishIfLastPlayer(game)) return true;
     }
   } else {
     game.log.push(`${player.name} ran out of time.`);
