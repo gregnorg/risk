@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+// Use an empty disposable database, separate from the chat integration test.
+test("game numbers survive migration and finished games are hidden per player", {
+  skip: !process.env.GAME_LIST_TEST_DATABASE_URL,
+}, async (t) => {
+  const { Pool } = await import("pg");
+  const pool = new Pool({ connectionString: process.env.GAME_LIST_TEST_DATABASE_URL });
+  Object.assign(globalThis, { pool });
+  t.after(async () => {
+    Reflect.deleteProperty(globalThis, "pool");
+    await pool.end();
+  });
+  const { listGames, hideFinishedGame } = await import("../lib/conquest-store.ts");
+  const schema = await readFile(new URL("../database/schema.sql", import.meta.url), "utf8");
+  await pool.query(`
+    CREATE TABLE "user" (id text PRIMARY KEY);
+    CREATE TABLE "session" (id text PRIMARY KEY);
+    INSERT INTO "user" VALUES ('a'), ('b');
+    CREATE TABLE conquest_game (
+      id uuid PRIMARY KEY, state jsonb NOT NULL, created_at timestamptz DEFAULT now(),
+      deadline timestamptz, reminder_at timestamptz
+    );
+  `);
+  const finished = crypto.randomUUID();
+  const active = crypto.randomUUID();
+  const players = [{ name: "Alice", out: false }, { name: "Bob", out: true }];
+  const ended = { phase: "finished", players, winner: 0, turn: 0 };
+  const waiting = { phase: "waiting", players: players.map(p => ({ ...p, out: false })), turn: 1 };
+  await pool.query(`INSERT INTO conquest_game (id,state,created_at)
+    VALUES ($1,$2,now()), ($3,$4,now() - interval '1 day')`, [active, waiting, finished, ended]);
+  await pool.query(schema);
+  await pool.query(`INSERT INTO conquest_player (game_id,user_id) VALUES ($1,'a'),($1,'b'),($2,'b')`, [finished, active]);
+  await pool.query(schema);
+  await pool.query("INSERT INTO conquest_game (id,state) VALUES ($1,$2)", [crypto.randomUUID(), waiting]);
+  const games = await listGames();
+  assert.deepEqual(games.map(g => g.number), [3, 2, 1]);
+  assert.equal(games[2].id, finished);
+  assert.deepEqual(games[2].players, players);
+  assert.equal(games[2].winner, "Alice");
+  assert.equal(games[1].current, "Bob");
+  await hideFinishedGame(active, "b");
+  await hideFinishedGame(finished, "b");
+  assert.deepEqual((await listGames("b")).map(g => g.number), [2]);
+  assert.deepEqual((await listGames("a")).map(g => g.number), [1]);
+  assert.deepEqual(await listGames(), games);
+});

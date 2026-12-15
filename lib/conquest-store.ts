@@ -80,14 +80,26 @@ export async function submitMove(id: string, userId: string, revision: number, m
   });
 }
 
+export async function hideFinishedGame(id: string, userId: string) {
+  if (!uuid.test(id)) return;
+  await pool.query(
+    `UPDATE conquest_player p SET hidden = true FROM conquest_game g
+     WHERE p.game_id = g.id AND g.id = $1 AND p.user_id = $2 AND g.state->>'phase' = 'finished'`,
+    [id, userId],
+  );
+}
+
 export async function listGames(userId?: string) {
-  const relation = userId ? "JOIN conquest_player p ON p.game_id = g.id AND p.user_id = $1" : "";
+  const relation = userId ? "JOIN conquest_player p ON p.game_id = g.id AND p.user_id = $1 AND NOT p.hidden" : "";
   const { rows } = await pool.query<{
-    id: string; names: string[]; phase: Game["phase"]; current: string; winner: string | null;
-  }>(`SELECT g.id, ARRAY(SELECT jsonb_array_elements(g.state->'players')->>'name') AS names,
+    id: string; number: number; players: { name: string; out: boolean }[];
+    phase: Game["phase"]; current: string; winner: string | null;
+  }>(`SELECT g.id, g.game_number AS number,
+           (SELECT jsonb_agg(jsonb_build_object('name', player->>'name', 'out', player->'out') ORDER BY seat)
+            FROM jsonb_array_elements(g.state->'players') WITH ORDINALITY AS roster(player, seat)) AS players,
            g.state->>'phase' AS phase, g.state->'players'->((g.state->>'turn')::int)->>'name' AS current,
            g.state->'players'->((g.state->>'winner')::int)->>'name' AS winner
-    FROM conquest_game g ${relation} ORDER BY g.created_at DESC`, userId ? [userId] : []);
+    FROM conquest_game g ${relation} ORDER BY g.game_number DESC`, userId ? [userId] : []);
   return rows;
 }
 

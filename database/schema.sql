@@ -9,6 +9,25 @@ CREATE TABLE IF NOT EXISTS conquest_game (
 CREATE INDEX IF NOT EXISTS conquest_deadline ON conquest_game (deadline) WHERE deadline IS NOT NULL;
 CREATE INDEX IF NOT EXISTS conquest_reminder ON conquest_game (reminder_at) WHERE reminder_at IS NOT NULL;
 
+-- Number existing games once in creation order, then let PostgreSQL allocate new numbers.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'conquest_game'::regclass
+                 AND attname = 'game_number' AND NOT attisdropped) THEN
+    ALTER TABLE conquest_game ADD COLUMN game_number integer;
+    WITH numbered AS (
+      SELECT id, row_number() OVER (ORDER BY created_at, id) AS num FROM conquest_game
+    )
+    UPDATE conquest_game g SET game_number = numbered.num FROM numbered WHERE g.id = numbered.id;
+    ALTER TABLE conquest_game ALTER COLUMN game_number SET NOT NULL;
+    ALTER TABLE conquest_game ALTER COLUMN game_number ADD GENERATED ALWAYS AS IDENTITY;
+    PERFORM setval(pg_get_serial_sequence('conquest_game', 'game_number'),
+                   COALESCE(max(game_number), 0)::bigint + 1, false) FROM conquest_game;
+    ALTER TABLE conquest_game ADD UNIQUE (game_number);
+  END IF;
+END
+$$;
+
 CREATE TABLE IF NOT EXISTS conquest_player (
   game_id uuid NOT NULL REFERENCES conquest_game(id),
   user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
@@ -41,6 +60,7 @@ CREATE TABLE IF NOT EXISTS turn_push_subscription (
   retry_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE conquest_player ADD COLUMN IF NOT EXISTS hidden boolean NOT NULL DEFAULT false;
 ALTER TABLE conquest_player ADD COLUMN IF NOT EXISTS chat_read_id integer NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS conquest_message (

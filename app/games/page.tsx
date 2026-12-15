@@ -1,15 +1,24 @@
+import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { listGames } from "@/lib/conquest-store";
+import { hideFinishedGame, listGames } from "@/lib/conquest-store";
 import { GameList } from "@/components/game-list";
+
+async function removeGame(id: string) {
+  "use server";
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/login");
+  await hideFinishedGame(id, session.user.id);
+  revalidatePath("/games");
+}
 
 export default async function MyGames() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
   return <section className="page-section">
     <div className="section-heading"><h1>My games</h1><Link className="button" href="/games/new">Start a game</Link></div>
-    <GameList games={await listGames(session.user.id)} />
+    <GameList removeGame={removeGame} games={await listGames(session.user.id)} />
   </section>;
 }
