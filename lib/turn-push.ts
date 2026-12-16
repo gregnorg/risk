@@ -87,11 +87,15 @@ const pendingPushes = `
 function turnPayload(origin: string, count: number) {
   const body = count === 0 ? "You’re caught up." :
     count === 1 ? "It’s your turn in 1 game." : `It’s your turn in ${count} games.`;
+  // WebKit moved app_badge from the notification object to the top level.
+  // Send both placements because older versions only read the nested one.
+  const app_badge = String(count);
   return JSON.stringify({
     web_push: 8030,
+    app_badge,
     notification: {
       title: "WarTable", body, tag: "wartable-turns", navigate: `${origin}/games`,
-      icon: `${origin}/wartable-192.png`, app_badge: String(count),
+      icon: `${origin}/wartable-192.png`, app_badge,
     },
     // Older iOS versions hand this payload to turn-worker.js.
     count,

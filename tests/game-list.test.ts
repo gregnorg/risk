@@ -101,7 +101,8 @@ test("game numbers survive migration and finished games are hidden per player", 
     for (const { payload, ttl, topic } of pushes) {
       const message = JSON.parse(payload);
       assert.equal(message.web_push, 8030);
-      assert.equal(message.notification.app_badge, String(message.count));
+      assert.equal(message.app_badge, String(message.count), "current WebKit reads the outer badge");
+      assert.equal(message.notification.app_badge, message.app_badge, "early WebKit reads the nested badge");
       assert.equal(message.notification.navigate, "https://example.org/games");
       assert.equal(message.notification.title, "WarTable");
       assert.equal(ttl, 86400);
