@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS turn_push_subscription (
   retry_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE turn_push_subscription ADD COLUMN IF NOT EXISTS last_games integer[] NOT NULL DEFAULT '{}';
+
 ALTER TABLE conquest_player ADD COLUMN IF NOT EXISTS hidden boolean NOT NULL DEFAULT false;
 ALTER TABLE conquest_player ADD COLUMN IF NOT EXISTS chat_read_id integer NOT NULL DEFAULT 0;
 

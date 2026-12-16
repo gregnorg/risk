@@ -2,7 +2,7 @@ import { createECDH, createHmac, ECDH } from "node:crypto";
 import webPush, { type PushSubscription } from "web-push";
 import { pool } from "./db.ts";
 import { withTransaction } from "./transaction.ts";
-import { currentTurnsQuery } from "./turn-count.ts";
+import { subscriptionTurnsQuery } from "./turn-count.ts";
 
 export function turnPushKeys() {
   const secret = process.env.BETTER_AUTH_SECRET;
@@ -62,26 +62,41 @@ export async function saveTurnSubscription(sessionId: string, subscription: Push
       [sessionId, subscription.endpoint],
     );
     await client.query(
-      `INSERT INTO turn_push_subscription (session_id, endpoint, p256dh, auth, last_count)
-       SELECT s.id, $2, $3, $4, (${currentTurnsQuery('s."userId"')})
-       FROM "session" s WHERE s.id = $1
+      `INSERT INTO turn_push_subscription (session_id, endpoint, p256dh, auth, last_count, last_games)
+       SELECT s.id, $2, $3, $4, turns.count, turns.games
+       FROM "session" s CROSS JOIN LATERAL (${subscriptionTurnsQuery}) turns WHERE s.id = $1
        ON CONFLICT (endpoint) DO UPDATE SET session_id = EXCLUDED.session_id,
          p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, last_count = EXCLUDED.last_count,
-         retry_at = now()`,
+         last_games = EXCLUDED.last_games, retry_at = now()`,
       [sessionId, subscription.endpoint, subscription.keys.p256dh, subscription.keys.auth],
     );
     return true;
   });
 }
 
-type PendingSubscription = { endpoint: string; p256dh: string; auth: string; count: number };
+type PendingSubscription = { endpoint: string; p256dh: string; auth: string; count: number; games: number[] };
 
 const pendingPushes = `
-  SELECT sub.endpoint, sub.p256dh, sub.auth, turns.count
+  SELECT sub.endpoint, sub.p256dh, sub.auth, turns.count, turns.games
   FROM turn_push_subscription sub
   JOIN "session" s ON s.id = sub.session_id
-  CROSS JOIN LATERAL (${currentTurnsQuery('s."userId"')}) turns
-  WHERE s."expiresAt" > now() AND sub.retry_at <= now() AND turns.count <> sub.last_count`;
+  CROSS JOIN LATERAL (${subscriptionTurnsQuery}) turns
+  WHERE s."expiresAt" > now() AND sub.retry_at <= now() AND
+    (turns.count <> sub.last_count OR turns.games <> sub.last_games)`;
+
+function turnPayload(origin: string, count: number) {
+  const body = count === 0 ? "You’re caught up." :
+    count === 1 ? "It’s your turn in 1 game." : `It’s your turn in ${count} games.`;
+  return JSON.stringify({
+    web_push: 8030,
+    notification: {
+      title: "WarTable", body, tag: "wartable-turns", navigate: `${origin}/games`,
+      icon: `${origin}/wartable-192.png`, app_badge: String(count),
+    },
+    // Older iOS versions hand this payload to turn-worker.js.
+    count,
+  });
+}
 
 export async function sendTurnNotifications() {
   const keys = turnPushKeys();
@@ -101,8 +116,8 @@ export async function sendTurnNotifications() {
       try {
         await webPush.sendNotification(
           { endpoint, keys: { p256dh: next.p256dh, auth: next.auth } },
-          JSON.stringify({ count: next.count }),
-          { vapidDetails: keys, TTL: 300, topic: "wartable-turns", timeout: 5000 },
+          turnPayload(keys.subject, next.count),
+          { vapidDetails: keys, TTL: 24 * 60 * 60, urgency: "high", topic: "wartable-turns", timeout: 5000 },
         );
       } catch (error) {
         const status = error instanceof webPush.WebPushError ? error.statusCode : undefined;
@@ -119,9 +134,10 @@ export async function sendTurnNotifications() {
       }
 
       await client.query(
-        "UPDATE turn_push_subscription SET last_count = $2, retry_at = now() WHERE endpoint = $1",
-        [endpoint, next.count],
+        "UPDATE turn_push_subscription SET last_count = $2, last_games = $3, retry_at = now() WHERE endpoint = $1",
+        [endpoint, next.count, next.games],
       );
+      console.info("WarTable push accepted by provider", { count: next.count });
     });
   }
 }

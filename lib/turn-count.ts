@@ -8,8 +8,9 @@ const currentTurnsFrom = (userId: "$1" | 's."userId"') =>
    JOIN conquest_game g ON g.id = p.game_id
    WHERE p.user_id = ${userId} AND ${currentTurnCondition}`;
 
-export const currentTurnsQuery = (userId: "$1" | 's."userId"') =>
-  `SELECT count(*)::int AS count ${currentTurnsFrom(userId)}`;
+export const subscriptionTurnsQuery = `SELECT count(*)::int AS count,
+  COALESCE(array_agg(g.game_number ORDER BY g.game_number DESC), '{}') AS games
+  ${currentTurnsFrom('s."userId"')}`;
 
 export async function currentTurnNumbers(userId: string) {
   const { rows } = await pool.query<{ game_number: number }>(
@@ -19,6 +20,6 @@ export async function currentTurnNumbers(userId: string) {
 }
 
 export async function countCurrentTurns(userId: string) {
-  const { rows } = await pool.query<{ count: number }>(currentTurnsQuery("$1"), [userId]);
+  const { rows } = await pool.query<{ count: number }>(`SELECT count(*)::int AS count ${currentTurnsFrom("$1")}`, [userId]);
   return rows[0].count;
 }

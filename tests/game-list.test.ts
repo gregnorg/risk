@@ -17,7 +17,8 @@ test("game numbers survive migration and finished games are hidden per player", 
   const schema = await readFile(new URL("../database/schema.sql", import.meta.url), "utf8");
   await pool.query(`
     CREATE TABLE "user" (id text PRIMARY KEY);
-    CREATE TABLE "session" (id text PRIMARY KEY);
+    CREATE TABLE "session" (id text PRIMARY KEY, "userId" text, "expiresAt" timestamptz);
+    INSERT INTO "session" VALUES ('phone', 'b', now() + interval '1 day');
     INSERT INTO "user" VALUES ('a'), ('b');
     CREATE TABLE conquest_game (
       id uuid PRIMARY KEY, state jsonb NOT NULL, created_at timestamptz DEFAULT now(),
@@ -73,4 +74,38 @@ test("game numbers survive migration and finished games are hidden per player", 
   await pool.query(`UPDATE conquest_game SET state = jsonb_set(state, '{turn}', '1') WHERE game_number = 5`);
   assert.equal(await countCurrentTurns("b"), 2);
   assert.deepEqual(await currentTurnNumbers("b"), [5, 2]);
+
+  await t.test("iPhone pushes include the icon badge and replace queued updates when turns change", async t => {
+    const { default: webPush } = await import("web-push");
+    const { saveTurnSubscription, sendTurnNotifications } = await import("../lib/turn-push.ts");
+    const env = process.env;
+    process.env = { ...env, PUBLIC_SITE_URL: "https://example.org", BETTER_AUTH_SECRET: crypto.randomUUID() };
+    t.after(() => { process.env = env; });
+    const pushes: { payload: string; ttl: number; topic: string }[] = [];
+    t.mock.method(webPush, "sendNotification", async (_sub: unknown, payload: string, options: { TTL: number; topic: string }) => {
+      pushes.push({ payload, ttl: options.TTL, topic: options.topic });
+    });
+    await saveTurnSubscription("phone", { endpoint: "https://example.invalid", keys: { auth: "fake", p256dh: "fake" } });
+    await sendTurnNotifications();
+    assert.equal(pushes.length, 0);
+    // The previous turn ended and another started within one maintenance interval.
+    await pool.query(`UPDATE conquest_game SET state = jsonb_set(state, '{turn}', to_jsonb(1 - (state->>'turn')::int))
+      WHERE game_number IN (4,5)`);
+    await sendTurnNotifications();
+    await sendTurnNotifications();
+    await pool.query("UPDATE conquest_game SET deadline = NULL WHERE game_number = 4");
+    await sendTurnNotifications();
+    await pool.query("UPDATE conquest_game SET deadline = NULL WHERE game_number = 2");
+    await sendTurnNotifications();
+    assert.deepEqual(pushes.map(push => JSON.parse(push.payload).count), [2, 1, 0]);
+    for (const { payload, ttl, topic } of pushes) {
+      const message = JSON.parse(payload);
+      assert.equal(message.web_push, 8030);
+      assert.equal(message.notification.app_badge, String(message.count));
+      assert.equal(message.notification.navigate, "https://example.org/games");
+      assert.equal(message.notification.title, "WarTable");
+      assert.equal(ttl, 86400);
+      assert.equal(topic, "wartable-turns");
+    }
+  });
 });
