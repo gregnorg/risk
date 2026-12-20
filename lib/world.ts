@@ -2,7 +2,7 @@ export const regions = [
   { name: "Northern America", bonus: 5, color: "#eab86a" },
   { name: "Southern America", bonus: 2, color: "#cb8270" },
   { name: "Europe", bonus: 5, color: "#97b6dd" },
-  { name: "Africa", bonus: 3, color: "#b9a779" },
+  { name: "Africa", bonus: 3, color: "#ed82a7" },
   { name: "Asia", bonus: 7, color: "#99bb92" },
   { name: "Oceania", bonus: 2, color: "#baa3d3" },
 ];
