@@ -226,8 +226,6 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   </>;
 
   const activeSeat = game.phase === "finished" ? -1 : game.turn;
-  const seats = game.players.map((_, index) => index).filter(index => index !== activeSeat);
-  if (activeSeat >= 0) seats.push(activeSeat);
   const playerStats = menu === "Player stats" && (
     <div className="player-summary">
       <table aria-label="Player stats">
@@ -238,8 +236,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
           <th scope="col">Cards</th>
           <th scope="col">Expected armies</th>
         </tr></thead>
-        <tbody>{seats.map(index => {
-          const player = game.players[index];
+        <tbody>{game.players.map((player, index) => {
           const holdings = game.board.filter(tile => tile.owner === index);
           return <tr key={index} aria-current={index === activeSeat ? "true" : undefined}>
             <th scope="row">
