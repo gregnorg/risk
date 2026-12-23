@@ -293,8 +293,8 @@ html:has(.game-shell) { overflow: hidden; }
 }
 .map-sidebar .sidebar-stats {
   display: grid;
-  grid-template-columns: repeat(5, max-content);
-  justify-content: space-between;
+  grid-template-columns: 9px repeat(4, minmax(max-content, 1fr));
+  column-gap: 3px;
   margin-inline: -3px;
   flex: none;
   border: 0;
