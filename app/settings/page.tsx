@@ -24,6 +24,7 @@ export default async function SettingsPage({ searchParams }: {
   const { error } = await searchParams;
   return <section className="panel auth-panel settings-panel">
     <h1>Settings</h1>
+    <p>User ID <code style={{ overflowWrap: "anywhere" }}>{user.id}</code></p>
     {error && <p role="alert" className="error">The verification link could not be used. Request a new one below.</p>}
     <SettingsForm username={user.username ?? ""} email={user.email}
       gameEmails={await gameEmailsEnabled(user.id)} saveEmails={saveEmails} />

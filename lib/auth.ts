@@ -64,15 +64,23 @@ export const auth = betterAuth({
     user: {
       update: {
         after: async user => {
-          // Keep active boards in sync without rewriting logs or finished games.
+          // Keep a display name per seat, including finished games and both
+          // practice colors. It remains available after account deletion.
+          const displayName = `u.username || CASE WHEN g.state->>'practice' = 'true'
+            THEN CASE WHEN n = 1 THEN ' (Gold)' ELSE ' (Teal)' END ELSE '' END`;
           await pool.query(`
             UPDATE conquest_game g
-            SET state = jsonb_set(g.state, ARRAY['players', (seat.n - 1)::text, 'name'], to_jsonb(u.username)),
-                revision = g.revision + 1
-            FROM "user" u, conquest_game saved
-            CROSS JOIN LATERAL jsonb_array_elements(saved.state->'players') WITH ORDINALITY AS seat(player,n)
-            WHERE g.id = saved.id AND g.deadline IS NOT NULL AND u.id = $1 AND u.username IS NOT NULL
-              AND seat.player->>'id' = u.id AND seat.player->>'name' IS DISTINCT FROM u.username`, [user.id]);
+            SET state = jsonb_set(g.state, '{players}', (
+              SELECT jsonb_agg(CASE WHEN player->>'id' = u.id THEN
+                jsonb_set(player, '{name}', to_jsonb(${displayName}))
+                ELSE player END ORDER BY n)
+              FROM jsonb_array_elements(g.state->'players') WITH ORDINALITY AS roster(player,n)
+            )), revision = g.revision + 1
+            FROM "user" u
+            WHERE u.id = $1 AND u.username IS NOT NULL AND EXISTS (
+              SELECT FROM jsonb_array_elements(g.state->'players') WITH ORDINALITY AS roster(player,n)
+              WHERE player->>'id' = u.id AND player->>'name' IS DISTINCT FROM (${displayName})
+            )`, [user.id]);
         },
       },
       create: {

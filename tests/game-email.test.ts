@@ -106,7 +106,7 @@ test("email recipients, final elimination, retry, turn reminders and password re
 
   const two = newGame(users.slice(0, 2), Date.now() - 86400000);
   // Delete someone other than the player who already received the Game #3 reminder.
-  if (two.players[0].id === due.players[0].id) two.players.reverse();
+  if (two.players[0].id !== deletedId) two.players.reverse();
   const current = await insert(two);
   await pool.query('DELETE FROM "user" WHERE id = $1', [two.players[0].id]);
   await reconcileDeletedPlayers();
@@ -152,10 +152,10 @@ test("email recipients, final elimination, retry, turn reminders and password re
   await t.test("settings update active names and verify new addresses while game emails are off", async settings => {
     const initialCount = sent.length;
     const { gameEmailsEnabled, setGameEmails } = await import("../lib/game-email.ts");
-    const password = crypto.randomUUID();
+    const originalPassword = crypto.randomUUID();
     const signup = await auth.api.signUpEmail({ returnHeaders: true,
-      body: { name: "Dana", username: "Dana", email: "dana@example.org", password } });
-    const headers = new Headers({ cookie: signup.headers.getSetCookie().map(c => c.split(";")[0]).join("; ") });
+      body: { name: "Dana", username: "Dana", email: "dana@example.org", password: originalPassword } });
+    let headers = new Headers({ cookie: signup.headers.getSetCookie().map(c => c.split(";")[0]).join("; ") });
     const userId = signup.response.user.id;
     const player = { id: userId, name: "Dana" };
     const active = newGame([player, users[2]], Date.now() - 86400000);
@@ -166,8 +166,13 @@ test("email recipients, final elimination, retry, turn reminders and password re
     await setGameEmails(userId, false);
     assert.equal(await gameEmailsEnabled(userId), false);
     assert.equal((await pool.query("SELECT FROM conquest_email WHERE user_id=$1", [userId])).rowCount, 0);
+    const { ensurePracticeGame, listGames } = await import("../lib/conquest-store.ts");
+    const practiceId = await ensurePracticeGame(userId);
     await auth.api.updateUser({ headers, body: { username: "NewName", name: "NewName" } });
     assert.equal((await readGame(gameId))?.game.players[0].name, "NewName");
+    const practice = (await readGame(practiceId, userId))!.game;
+    assert.equal(practice.log[0], "NewName (Gold) goes first.");
+    assert.deepEqual(practice.players.map(p => p.name), ["NewName (Gold)", "NewName (Teal)"]);
     await maintainGames();
     assert.equal(sent.length, initialCount);
     await auth.api.changeEmail({ headers, body: { newEmail: "new@example.org", callbackURL: "/settings" } });
@@ -180,6 +185,13 @@ test("email recipients, final elimination, retry, turn reminders and password re
     await auth.api.requestPasswordReset({ body: { email: "new@example.org", redirectTo: "/reset-password" } });
     assert.equal(sent[initialCount + 1].to, "new@example.org");
     assert.match(sent[initialCount + 1].subject, /Reset/);
+    const resetUrl = new URL(sent[initialCount + 1].text.split("\n\n")[1]);
+    const password = crypto.randomUUID();
+    await auth.api.resetPassword({ body: { token: resetUrl.pathname.split("/").at(-1)!, newPassword: password } });
+    const login = await auth.api.signInEmail({ returnHeaders: true, body: { email: "new@example.org", password } });
+    assert.equal(login.response.user.id, userId);
+    headers = new Headers({ cookie: login.headers.getSetCookie().map(c => c.split(";")[0]).join("; ") });
+    assert.equal(await ensurePracticeGame(userId), practiceId);
     const final = newGame([player, users[2]], Date.now());
     if (final.players[0].id === userId) final.players.reverse();
     final.phase = "attack";
@@ -190,6 +202,10 @@ test("email recipients, final elimination, retry, turn reminders and password re
     await submitMove(finalId, users[2].id, 0, attack);
     await maintainGames();
     assert.deepEqual(sent.slice(initialCount + 2).map(mail => mail.to), ["cam@example.org"]);
+    await auth.api.updateUser({ headers, body: { username: "Updated", name: "Updated" } });
+    assert.equal((await auth.api.getSession({ headers }))?.user.id, userId);
+    assert.equal((await listGames(userId)).find(g => g.id === finalId)?.players[1].name, "Updated");
+    assert.ok((await readGame(finalId))!.game.log.includes("Cam eliminated Updated."));
     await setGameEmails(userId, true);
     assert.equal(await gameEmailsEnabled(userId), true);
 

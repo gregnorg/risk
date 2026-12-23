@@ -1,3 +1,4 @@
+import { historyText, participant } from "./game-history.ts";
 import type { Game } from "./conquest.ts";
 import { territories } from "./world.ts";
 
@@ -25,10 +26,13 @@ function legacyStart(game: Game, seat: number) {
   }
   let nextHandoff: number | undefined;
   for (let i = game.log.length - 1; i >= 0; i--) {
-    const line = game.log[i];
-    if (!line.endsWith(" is up.") && i !== 0) continue;
+    const entry = game.log[i];
+    const handoff = typeof entry === "string" ? entry.endsWith(" is up.") : entry.action === "is up.";
+    if (!handoff && i !== 0) continue;
     if (nextHandoff !== undefined) {
-      const removed = players.some(p => p.out && (line === `${p.name} is up.` || line === `${p.name} goes first.`));
+      const removed = typeof entry === "string"
+        ? players.some(p => p.out && (entry === `${p.name} is up.` || entry === `${p.name} goes first.`))
+        : players[entry.seat].out;
       if (!removed) {
         if (!remaining) return nextHandoff + 1;
         remaining--;
@@ -53,12 +57,16 @@ export function pastTurns(game: Game, seat: number): TurnReplay {
   // Other players may have taken their turns more recently than the next seat.
   for (const step of game.replay?.steps ?? []) {
     if (step.index < start) board = applyStep(board, step);
-    else steps.push(step);
+    else {
+      const entry = game.log[step.index];
+      steps.push(typeof entry !== "string" && entry.banner
+        ? { ...step, label: historyText(game.players, entry, true) } : step);
+    }
   }
   const first = game.replay?.steps[0]?.index ?? game.log.length;
   const legacy: ReplayStep[] = [];
   for (let index = start; index < first; index++) {
-    const line = game.log[index];
+    const line = historyText(game.players, game.log[index]);
     if (line.endsWith(" is up.")) continue;
     const active = legacyCountries(line);
     legacy.push({ index, active, changes: [], legacy: true });
@@ -66,11 +74,15 @@ export function pastTurns(game: Game, seat: number): TurnReplay {
   return { board, steps: [...legacy, ...steps] };
 }
 
-export function recordAction(game: Game, text: string, active: number[] = [], label?: string) {
+export function recordAction(game: Game, action: string, active: number[] = [],
+  { seat = game.turn, target, banner }: { seat?: number; target?: number; banner?: string } = {}) {
   const replay = game.replay ??= { board: game.board.map(tile => ({ ...tile })), steps: [] };
   const changes = active.map(id => ({ ...game.board[id] }));
-  replay.steps.push({ index: game.log.length, active, changes, label });
-  game.log.push(text);
+  replay.steps.push({ index: game.log.length, active, changes });
+  game.log.push({
+    ...participant(game.players, seat), action, banner,
+    target: target === undefined ? undefined : participant(game.players, target),
+  });
 }
 
 export function applyStep(board: Board, step: ReplayStep) {

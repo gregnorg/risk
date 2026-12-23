@@ -117,8 +117,8 @@ test("game numbers survive migration and finished games are hidden per player", 
       UPDATE "user" SET username = 'Bob' WHERE id = 'b'`);
     const publicBefore = await listGames();
     const notifications = await currentTurnNumbers("b");
-    const id = await ensurePracticeGame("Bob");
-    assert.equal(await ensurePracticeGame("Bob"), id);
+    const id = await ensurePracticeGame("b");
+    assert.equal(await ensurePracticeGame("b"), id);
     assert.deepEqual(await listGames(), publicBefore);
     assert.ok(!(await listGames("a")).some(g => g.id === id));
     assert.equal((await listGames("b")).find(g => g.id === id)?.practice, true);

@@ -124,7 +124,7 @@ test("deploying the last available army immediately opens the attack phase", () 
   play(game, player.id, { type: "deploy", to, count: game.troops }, 0);
   assert.equal(game.troops, 0);
   assert.equal(game.phase, "attack");
-  assert.match(game.log.at(-1)!, /finished deploying/);
+  assert.match(gameView(game, undefined).log.at(-1)!, /finished deploying/);
 });
 
 test("saved games with no armies left to deploy can advance once", () => {
@@ -240,7 +240,7 @@ test("manual attack shows the actual losses until the attack phase ends", () => 
   assert.equal(rolls.length, 1);
   assert.equal(rolls[0].attacker.length, 3);
   assert.equal(rolls[0].defender.length, 2);
-  const summary = game.log[1];
+  const summary = gameView(game, id).log[1];
   assert.ok(summary.endsWith(`Attacker lost ${2 - defeated} · Defender lost ${defeated} · Dice were ${game.lastAttack!.luck}`));
   assert.ok(!summary.includes(" vs "));
   play(game, id, { type: "attack", from, to, dice: 1, auto: false }, 0);
@@ -255,7 +255,7 @@ test("manual attack shows the actual losses until the attack phase ends", () => 
   assert.equal(Object.keys(gameView(game, id).turnRolls!).length, 2);
   play(game, id, { type: "end" }, 0);
   assert.equal(game.turnRolls, undefined);
-  assert.equal(game.log[1], summary);
+  assert.equal(gameView(game, id).log[1], summary);
 });
 
 test("long auto attacks retain every die in comparison order and match total casualties", () => {

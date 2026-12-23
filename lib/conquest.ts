@@ -1,3 +1,4 @@
+import { historyText, participant, type HistoryEntry } from "./game-history.ts";
 import { pastTurns, recordAction, trimReplay, type TurnReplay } from "./turn-replay.ts";
 import { friendlyPath, regions, territories } from "./world.ts";
 import { attackLuck, attackSummary } from "./attack-luck.ts";
@@ -24,7 +25,7 @@ export type Game = {
   discard: number[];
   trades: number;
   winner: number | null;
-  log: string[];
+  log: HistoryEntry[];
   replay?: TurnReplay;
   lastAttack?: { lost: number; defeated: number; luck: string; logIndex?: number };
   turnRolls?: Record<number, { attacker: number[]; defender: number[] }[]>;
@@ -81,7 +82,7 @@ function deal(users: { id: string; name: string }[], now: number): Game {
     players, board, turn: 0, roundTurn: 0, phase: "waiting", deadline: now + WAIT,
     troops: 0, captured: false, occupation: null,
     deck: shuffle([...order, order.length, order.length + 1]), discard: [],
-    trades: 0, winner: null, log: [`${players[0].name} goes first.`],
+    trades: 0, winner: null, log: [{ ...participant(players, 0), action: "goes first." }],
   };
 }
 
@@ -128,7 +129,7 @@ function finishTurn(game: Game, now: number) {
   delete game.turnRolls;
   if (game.captured) {
     draw(game);
-    recordAction(game, `${game.players[game.turn].name} earned a card.`);
+    recordAction(game, "earned a card.");
   }
   const offset = game.players.findIndex((_, i) => !game.players[(game.turn + i + 1) % game.players.length].out);
   if (offset < 0) {
@@ -144,7 +145,7 @@ function finishTurn(game: Game, now: number) {
   game.deadline = now + WAIT;
   game.troops = 0;
   game.captured = false;
-  game.log.push(`${game.players[game.turn].name} is up.`);
+  game.log.push({ ...participant(game.players, game.turn), action: "is up." });
 }
 
 function occupy(game: Game, count: number) {
@@ -154,7 +155,7 @@ function occupy(game: Game, count: number) {
   game.board[move.from].armies -= count;
   game.board[move.to].armies = count;
   game.occupation = null;
-  recordAction(game, `${game.players[game.turn].name} moved ${count} armies into ${territories[move.to].name}.`, [move.from, move.to]);
+  recordAction(game, `moved ${count} armies into ${territories[move.to].name}.`, [move.from, move.to]);
   if (game.players[game.turn].cards.length >= 5) game.phase = "deploy";
 }
 
@@ -168,7 +169,7 @@ function finishIfLastPlayer(game: Game) {
   game.phase = "finished";
   game.troops = 0;
   game.captured = false;
-  game.log.push(`${game.players[winner].name} won the game.`);
+  game.log.push({ ...participant(game.players, winner), action: "won the game." });
   return true;
 }
 
@@ -203,7 +204,7 @@ export function removeDeletedPlayers(game: Game, deletedIds: string[], now: numb
     if (player.out || !deletedIds.includes(player.id)) continue;
     if (seat === game.turn && game.occupation) occupy(game, game.occupation.minimum);
     const active = neutralize(game, seat);
-    recordAction(game, `${player.name} was eliminated because their account was deleted. Their territories are now neutral.`, active);
+    recordAction(game, "was eliminated because their account was deleted. Their territories are now neutral.", active, { seat });
     changed = true;
   }
   // Resolve the entire batch first so another deleted account cannot be awarded a win.
@@ -232,14 +233,14 @@ export function advanceExpired(game: Game, now: number) {
       game.board[id].armies++;
       deployed.add(id);
     }
-    recordAction(game, `${player.name} missed the start deadline. ${count} armies deployed automatically.`, [...deployed]);
+    recordAction(game, `missed the start deadline. ${count} armies deployed automatically.`, [...deployed]);
     if (player.misses >= 3) {
       const removed = neutralize(game, game.turn);
-      recordAction(game, `${player.name} was removed after three consecutive missed turns.`, removed);
+      recordAction(game, "was removed after three consecutive missed turns.", removed);
       if (finishIfLastPlayer(game)) return true;
     }
   } else {
-    recordAction(game, `${player.name} ran out of time.`);
+    recordAction(game, "ran out of time.");
     if (game.occupation) {
       advanceCapture(game);
       if (game.occupation) occupy(game, game.occupation.minimum);
@@ -253,7 +254,7 @@ export function advanceCompletedDeployment(game: Game) {
   const player = game.players[game.turn];
   if (game.phase !== "deploy" || game.troops !== 0 || game.occupation || player.cards.length >= 5) return false;
   game.phase = "attack";
-  recordAction(game, `${player.name} finished deploying.`);
+  recordAction(game, "finished deploying.");
   return true;
 }
 
@@ -271,7 +272,7 @@ export function play(game: Game, userId: string, move: Move, now: number) {
       game.deadline = now + PLAY;
       game.phase = "deploy";
       game.troops = reinforcement(game);
-      recordAction(game, `${player.name} started their turn.`);
+      recordAction(game, "started their turn.");
       break;
     case "trade": {
       requireMove(game.phase === "deploy", "Trade cards during deployment.");
@@ -283,7 +284,7 @@ export function play(game: Game, userId: string, move: Move, now: number) {
       game.discard.push(...move.cards);
       const value = tradeValue(game.trades++);
       game.troops += value;
-      recordAction(game, `${player.name} traded a set for ${value} armies.`, eligible.length ? [move.bonus] : []);
+      recordAction(game, `traded a set for ${value} armies.`, eligible.length ? [move.bonus] : []);
       break;
     }
     case "deploy":
@@ -291,7 +292,7 @@ export function play(game: Game, userId: string, move: Move, now: number) {
         Number.isInteger(move.count) && move.count > 0 && move.count <= game.troops, "Choose a territory you own and a valid army count.");
       game.board[move.to].armies += move.count;
       game.troops -= move.count;
-      recordAction(game, `${player.name} deployed ${move.count} to ${territories[move.to].name}.`, [move.to]);
+      recordAction(game, `deployed ${move.count} to ${territories[move.to].name}.`, [move.to]);
       break;
     case "done-deploying":
       requireMove(game.phase === "deploy" && !game.troops, "Deploy your available armies first.");
@@ -320,19 +321,19 @@ export function play(game: Game, userId: string, move: Move, now: number) {
       const logIndex = game.log.length;
       game.lastAttack = { lost, defeated, luck: luck.rating(defeated), logIndex };
       (game.turnRolls ??= {})[logIndex] = rolls;
-      recordAction(game, `${player.name} attacked ${territories[move.to].name} from ${territories[move.from].name}. ${attackSummary(game.lastAttack)}`, [move.from, move.to],
-        `${player.name} attacked · ${territories[move.from].name} −${lost} → ${territories[move.to].name} −${defeated}`);
+      recordAction(game, `attacked ${territories[move.to].name} from ${territories[move.from].name}. ${attackSummary(game.lastAttack)}`, [move.from, move.to],
+        { banner: `attacked · ${territories[move.from].name} −${lost} → ${territories[move.to].name} −${defeated}` });
       if (!target.armies) {
         const former = target.owner;
         target.owner = game.turn;
         game.occupation = { from: move.from, to: move.to, minimum: dice };
         game.captured = true;
-        recordAction(game, `${player.name} captured ${territories[move.to].name}.`, [move.to]);
+        recordAction(game, `captured ${territories[move.to].name}.`, [move.to]);
         if (former !== null && !game.board.some(({ owner }) => owner === former)) {
           const eliminated = game.players[former];
           eliminated.out = true;
           player.cards.push(...eliminated.cards.splice(0));
-          recordAction(game, `${player.name} eliminated ${eliminated.name}.`, [move.to]);
+          recordAction(game, "eliminated", [move.to], { target: former });
         }
       }
       break;
@@ -344,19 +345,19 @@ export function play(game: Game, userId: string, move: Move, now: number) {
       requireMove(game.phase === "attack", "You are not in the attack phase.");
       game.phase = "fortify";
       delete game.lastAttack;
-      recordAction(game, `${player.name} finished attacking.`);
+      recordAction(game, "finished attacking.");
       break;
     case "fortify":
       requireMove(game.phase === "fortify" && friendlyPath(game, move.from, move.to) && Number.isInteger(move.count) &&
         move.count >= 1 && move.count < game.board[move.from].armies, "Choose connected friendly territories and leave one army behind.");
       game.board[move.from].armies -= move.count;
       game.board[move.to].armies += move.count;
-      recordAction(game, `${player.name} moved ${move.count} armies to ${territories[move.to].name}.`, [move.from, move.to]);
+      recordAction(game, `moved ${move.count} armies to ${territories[move.to].name}.`, [move.from, move.to]);
       finishTurn(game, now);
       break;
     case "end":
       requireMove(game.phase === "fortify", "Finish attacking before ending your turn.");
-      recordAction(game, `${player.name} ended their turn.`);
+      recordAction(game, "ended their turn.");
       finishTurn(game, now);
       break;
   }
@@ -372,7 +373,7 @@ export function gameView(game: Game, userId: string | undefined) {
     board: game.board, turn: game.turn, phase: game.phase, deadline: game.deadline, practice: game.practice,
     replay: game.phase === "waiting" && seat >= 0 && !game.players[seat].out ? pastTurns(game, seat) : undefined,
     lastAttack: game.lastAttack, turnRolls: game.turnRolls,
-    troops: game.troops, occupation: game.occupation, winner: game.winner, log: game.log,
+    troops: game.troops, occupation: game.occupation, winner: game.winner, log: game.log.map(entry => historyText(game.players, entry)),
     roundTurn: game.roundTurn, trade: tradeValue(game.trades),
     seat, hasTradeSet: hasTradeSet(hand),
     players: game.players.map(({ name, cards, misses, out }, index) => ({

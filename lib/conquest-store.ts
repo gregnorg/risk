@@ -35,7 +35,7 @@ export async function createGame(creator: string, opponents: string[]) {
   }
   return withTransaction(async (client) => {
     const { rows } = await client.query<{ id: string; name: string }>(
-      'SELECT id, username AS name FROM "user" WHERE id = ANY($1) AND username IS NOT NULL', [ids],
+      'SELECT id, username AS name FROM "user" WHERE id = ANY($1) AND username IS NOT NULL FOR SHARE', [ids],
     );
     if (rows.length !== ids.length) throw new MoveError("One of those players is unavailable.");
     const game = newGame(rows, Date.now());
@@ -50,10 +50,10 @@ export async function createGame(creator: string, opponents: string[]) {
 }
 
 // Operator-only setup. A single membership controls two independent seats.
-export async function ensurePracticeGame(username: string) {
+export async function ensurePracticeGame(userId: string) {
   return withTransaction(async client => {
     const { rows } = await client.query<{ id: string; name: string }>(
-      'SELECT id, username AS name FROM "user" WHERE username = $1 FOR UPDATE', [username],
+      'SELECT id, username AS name FROM "user" WHERE id = $1 AND username IS NOT NULL FOR UPDATE', [userId],
     );
     if (rows.length !== 1) throw new MoveError("Expected one practice player.");
     const owner = rows[0];

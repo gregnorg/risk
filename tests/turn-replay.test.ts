@@ -19,9 +19,10 @@ test("replay contains only actions since this seat last played, across multiple 
   const game = newGame(users, 0);
   for (let turn = 0; turn < 10; turn++) {
     const current = game.players[game.turn].id;
-    const replay = gameView(game, current).replay!;
+    const view = gameView(game, current);
+    const replay = view.replay!;
     assert.equal(replay.steps.length, Math.min(turn, 2) * 5);
-    assert.ok(replay.steps.every(step => !game.log[step.index].startsWith(current)));
+    assert.ok(replay.steps.every(step => !view.log[step.index].startsWith(current)));
     assert.equal(gameView(game, undefined).replay, undefined);
     for (const [seat, player] of game.players.entries()) {
       const personal = gameView(game, player.id).replay!;
@@ -58,7 +59,12 @@ test("practice seats replay attacks, captures, occupation and fortification in s
   play(game, id, { type: "occupy", count: 8 }, 0);
   play(game, id, { type: "done-attacking" }, 0);
   play(game, id, { type: "fortify", from: to, to: 0, count: 2 }, 0);
-  const replay = gameView(JSON.parse(JSON.stringify(game)), id).replay!;
+  game.players[0].name = "Renamed (Gold)";
+  game.players[1].name = "Renamed (Teal)";
+  const view = gameView(JSON.parse(JSON.stringify(game)), id);
+  const replay = view.replay!;
+  assert.equal(view.log.at(-1), "Renamed (Teal) is up.");
+  assert.match(replay.steps[3].label!, /^Renamed \(Gold\) attacked/);
   assert.deepEqual(replay.board, initial);
   const [start, deploy, done, attack, capture, occupy, finish, fortify, draw] = replay.steps;
   assert.deepEqual(deploy.active, [0]);
@@ -159,4 +165,29 @@ test("replaying a frozen old snapshot cannot change a newer active turn", () => 
   assert.notDeepEqual(replayed, game.board);
   assert.deepEqual(game, live);
   assert.equal(gameView(game, game.players[2].id).replay, undefined);
+});
+
+test("history binds both sides of an elimination to IDs through renames and username reuse", () => {
+  const game = newGame(["one", "two", "three"].map(id => ({ id, name: "Old" + id })), 0);
+  const [actor, victim, next] = game.players;
+  const to = territories[0].adjacent[0];
+  game.phase = "attack";
+  game.board.forEach(tile => { tile.owner = 2; });
+  game.board[0] = { owner: 0, armies: 500 };
+  game.board[to] = { owner: 1, armies: 1 };
+  play(game, actor.id, { type: "attack", from: 0, to, auto: true, dice: 3 }, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(game.log.at(-1))), {
+    userId: actor.id, seat: 0, action: "eliminated", target: { userId: victim.id, seat: 1 },
+  });
+  assert.ok(!JSON.stringify(game.log).includes("Old"));
+  next.name = actor.name;
+  actor.name = "NewAttacker";
+  victim.name = "NewDefender";
+  const view = gameView(game, next.id);
+  assert.equal(view.log[0], "NewAttacker goes first.");
+  assert.equal(view.log.at(-1), "NewAttacker eliminated NewDefender.");
+  assert.ok(!JSON.stringify(view).includes('"userId"'));
+  removeDeletedPlayers(game, [next.id], 0);
+  assert.equal(gameView(game, actor.id).log.at(-1), "NewAttacker won the game.");
+  assert.ok(gameView(game, actor.id).log.some(line => line.startsWith(`${next.name} was eliminated`)));
 });
