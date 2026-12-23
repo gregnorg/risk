@@ -399,15 +399,14 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     {menu && <MenuLayer mobile={mobileChat} close={() => setMenu(null)}>
       <section className="map-menu" inert={!!rounds} aria-label={menu} onClick={(event) => event.stopPropagation()}>
         {menu === "Menu" ? <>
-          <button autoFocus className="secondary" onClick={() => setMenu("Player stats")}>Player stats</button>
-          <button className="secondary" disabled={!participant} title={participant ? undefined : "Players only"}
+          <button autoFocus={participant} className="secondary" disabled={!participant} title={participant ? undefined : "Players only"}
             onClick={() => setMenu("Chat")}>Chat{marker}</button>
-          <button className="secondary" onClick={() => setMenu("Game history")}>Game history</button>
+          <button autoFocus={!participant} className="secondary" onClick={() => setMenu("Game history")}>Game history</button>
           <button className="secondary" onClick={() => router.push("/games")}>Back to my games</button>
         </> : <>
           <div className="map-action-heading">
             <h2>{menu}</h2>
-            <button autoFocus className="secondary" onClick={() => setMenu("Menu")}>Back</button>
+            <button autoFocus className="secondary" onClick={() => setMenu(menu === "Player stats" ? null : "Menu")}>Back</button>
           </div>
           {menu === "Player stats" ? playerStats : menu === "Chat" ? (participant && <GameChat mobile={mobileChat} id={id} setUnread={setUnread} />) : history}
         </>}
