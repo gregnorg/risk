@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { attackLuck } from "../lib/attack-luck.ts";
 import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, newGame, play, reinforcement, removeDeletedPlayers, tradeValue, validSet } from "../lib/conquest.ts";
 import { connections, fortifySources, regions, territories, waterCrossings } from "../lib/world.ts";
 
@@ -203,6 +204,41 @@ test("spectators and opponents receive card counts with only their own hand reve
   assert.equal("discard" in publicView, false);
 });
 
+test("attack luck uses the dice matchup and aggregates all rounds from the attacker's perspective", () => {
+  const luck = attackLuck();
+  luck.addRoll(3, 2);
+  assert.deepEqual([0, 1, 2].map(n => luck.rating(n)), ["unlucky", "fair", "lucky"]);
+  luck.addRoll(3, 2);
+  luck.addRoll(3, 2);
+  assert.deepEqual([0, 2, 3, 5, 6].map(n => luck.rating(n)),
+    ["very unlucky", "unlucky", "fair", "lucky", "very lucky"]);
+  const underdog = attackLuck();
+  underdog.addRoll(1, 2);
+  assert.equal(underdog.rating(0), "fair");
+  assert.equal(underdog.rating(1), "very lucky");
+  const mixed = attackLuck();
+  mixed.addRoll(3, 2);
+  mixed.addRoll(3, 1);
+  assert.equal(mixed.rating(2), "fair");
+});
+
+test("manual attack shows the actual losses until the attack phase ends", () => {
+  const game = setup();
+  const from = 0;
+  const to = territories[from].adjacent[0];
+  game.board[from] = { owner: 0, armies: 4 };
+  game.board[to] = { owner: 1, armies: 3 };
+  game.phase = "attack";
+  const id = game.players[0].id;
+  play(game, id, { type: "attack", from, to, dice: 3, auto: false }, 0);
+  const defeated = 3 - game.board[to].armies;
+  assert.deepEqual(gameView(game, id).lastAttack, {
+    lost: 4 - game.board[from].armies, defeated, luck: ["unlucky", "fair", "lucky"][defeated],
+  });
+  play(game, id, { type: "done-attacking" }, 0);
+  assert.equal(gameView(game, id).lastAttack, undefined);
+});
+
 test("auto attack stops at capture, then elimination forces a trade before further action", () => {
   const game = newGame(users.slice(0, 3), 0);
   const from = 0;
@@ -218,6 +254,8 @@ test("auto attack stops at capture, then elimination forces a trade before furth
   assert.throws(() => play(game, game.players[1].id, { type: "attack", from, to, dice: 3, auto: true }, 0), /cannot act/);
   play(game, game.players[0].id, { type: "attack", from, to, dice: 3, auto: true }, 0);
   assert.deepEqual(game.occupation, { from, to, minimum: 3 });
+  assert.equal(game.lastAttack?.lost, 500 - game.board[from].armies);
+  assert.equal(game.lastAttack?.defeated, 1);
   assert.equal(game.players[1].out, true);
   assert.deepEqual(game.players[0].cards, [0, 1, 2, 3, 4]);
   const id = game.players[0].id;

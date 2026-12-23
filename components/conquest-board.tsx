@@ -299,6 +299,9 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         </>}
       </section>
     </MenuLayer>}
+    <div className="attack-result" role="status" aria-atomic="true">
+      {game.lastAttack && <>Attacker lost {game.lastAttack.lost} · Defender lost {game.lastAttack.defeated} · Dice were <strong>{game.lastAttack.luck}</strong></>}
+    </div>
     <div className="map-frame" inert={!!menu}>
       <WorldMap holdings={game.board} source={occupation?.from ?? source} target={occupation?.to ?? target}
         route={fortifying && target >= 0 ? friendlyRoute(game, source, target) : undefined}

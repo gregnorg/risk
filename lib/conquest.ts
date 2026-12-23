@@ -1,4 +1,5 @@
 import { friendlyPath, regions, territories } from "./world.ts";
+import { attackLuck } from "./attack-luck.ts";
 
 const hour = 3_600_000;
 const WAIT = 48 * hour;
@@ -22,6 +23,7 @@ export type Game = {
   trades: number;
   winner: number | null;
   log: string[];
+  lastAttack?: { lost: number; defeated: number; luck: string };
 };
 
 export type Move =
@@ -109,6 +111,7 @@ function draw(game: Game) {
 }
 
 function finishTurn(game: Game, now: number) {
+  delete game.lastAttack;
   if (game.captured) {
     draw(game);
     game.log.push(`${game.players[game.turn].name} earned a card.`);
@@ -276,16 +279,19 @@ export function play(game: Game, userId: string, move: Move, now: number) {
         "Choose adjacent enemy territory and leave one army behind.");
       let lost = 0;
       let defeated = 0;
+      const luck = attackLuck();
       const rolls: string[] = [];
       do {
         const attacker = Array.from({ length: dice }, () => 1 + randomBelow(6)).sort((a, b) => b - a);
         const defender = Array.from({ length: Math.min(2, target.armies) }, () => 1 + randomBelow(6)).sort((a, b) => b - a);
+        luck.addRoll(attacker.length, defender.length);
         if (!move.auto) rolls.push(` (${attacker.join(", ")} vs ${defender.join(", ")})`);
         for (let i = 0; i < Math.min(attacker.length, defender.length); i++) {
           if (attacker[i] > defender[i]) { target.armies--; defeated++; }
           else { source.armies--; lost++; }
         }
       } while (move.auto && source.armies > 3 && target.armies > 0);
+      game.lastAttack = { lost, defeated, luck: luck.rating(defeated) };
       game.log.push(`${player.name} attacked ${territories[move.to].name} from ${territories[move.from].name}${rolls.join("")}. Losses: ${lost} attacking, ${defeated} defending.`);
       if (!target.armies) {
         const former = target.owner;
@@ -308,6 +314,7 @@ export function play(game: Game, userId: string, move: Move, now: number) {
     case "done-attacking":
       requireMove(game.phase === "attack", "You are not in the attack phase.");
       game.phase = "fortify";
+      delete game.lastAttack;
       game.log.push(`${player.name} finished attacking.`);
       break;
     case "fortify":
@@ -333,6 +340,7 @@ export function gameView(game: Game, userId: string | undefined) {
   const hand = game.players[seat]?.cards ?? [];
   return {
     board: game.board, turn: game.turn, phase: game.phase, deadline: game.deadline,
+    lastAttack: game.lastAttack,
     troops: game.troops, occupation: game.occupation, winner: game.winner, log: game.log,
     roundTurn: game.roundTurn, trade: tradeValue(game.trades),
     seat, hasTradeSet: hasTradeSet(hand),
