@@ -234,7 +234,12 @@ html:has(.game-shell) { overflow: hidden; }
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.attack-result strong { color: var(--gold); }
+.attack-result strong { white-space: nowrap; }
+.attack-result [data-luck="very unlucky"] { color: #ff4757; }
+.attack-result [data-luck="unlucky"] { color: #ff935c; }
+.attack-result [data-luck="fair"] { color: #f6d16a; }
+.attack-result [data-luck="lucky"] { color: #acd978; }
+.attack-result [data-luck="very lucky"] { color: #39e583; }
 .map-sidebar {
   grid-row: 1 / -1;
   display: flex;
