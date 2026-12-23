@@ -14,16 +14,36 @@ export type TurnReplay = { board: Board; steps: ReplayStep[] };
 
 // Older saves have only prose. Never infer past army counts from that text.
 function legacyStart(game: Game, seat: number) {
-  const name = game.players[seat].name;
-  let nextHandoff = game.log.length;
+  // Names can change. Count surviving seats between the viewer and the
+  // current turn, keeping any intervening turns by players since eliminated.
+  const { players } = game;
+  let remaining = 0;
+  for (let offset = 1; offset < players.length; offset++) {
+    const i = (seat + offset) % players.length;
+    if (i === game.turn) break;
+    if (!players[i].out) remaining++;
+  }
+  let nextHandoff: number | undefined;
   for (let i = game.log.length - 1; i >= 0; i--) {
     const line = game.log[i];
-    if (nextHandoff < game.log.length && (line === `${name} is up.` || line === `${name} goes first.`)) {
-      return nextHandoff + 1;
+    if (!line.endsWith(" is up.") && i !== 0) continue;
+    if (nextHandoff !== undefined) {
+      const removed = players.some(p => p.out && (line === `${p.name} is up.` || line === `${p.name} goes first.`));
+      if (!removed) {
+        if (!remaining) return nextHandoff + 1;
+        remaining--;
+      }
     }
-    if (line.endsWith(" is up.")) nextHandoff = i;
+    nextHandoff = i;
   }
   return 1;
+}
+
+function legacyCountries(line: string) {
+  const move = line.match(/ (?:deployed [0-9]+ to|moved [0-9]+ armies (?:to|into)|captured|attacked) ([^.(]+)/);
+  if (!move) return [];
+  const names = move[1].trim().split(" from ");
+  return territories.filter(tile => names.includes(tile.name)).map(tile => tile.id);
 }
 
 export function pastTurns(game: Game, seat: number): TurnReplay {
@@ -40,7 +60,7 @@ export function pastTurns(game: Game, seat: number): TurnReplay {
   for (let index = start; index < first; index++) {
     const line = game.log[index];
     if (line.endsWith(" is up.")) continue;
-    const active = territories.filter(tile => line.includes(tile.name)).map(tile => tile.id);
+    const active = legacyCountries(line);
     legacy.push({ index, active, changes: [], legacy: true });
   }
   return { board, steps: [...legacy, ...steps] };

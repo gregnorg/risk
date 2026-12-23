@@ -115,3 +115,48 @@ test("older games fall back to named countries without inventing historical armi
   assert.deepEqual(replay.steps[0].active.map(i => territories[i].name), ["Brazil", "North Africa"]);
   assert.ok(replay.steps.every(step => step.legacy && !step.changes.length));
 });
+
+test("legacy highlights come from move destinations and sources, never player names", () => {
+  const game = newGame(users, 0);
+  game.players[0].name = "Brazil";
+  game.turn = 1;
+  game.roundTurn = 1;
+  game.log = ["Brazil goes first.", "Brazil deployed 2 to Egypt.",
+    "Brazil attacked North Africa from Egypt (6, 2 vs 3, 1). Losses: 0 attacking, 2 defending.",
+    "Brazil captured North Africa.", "Brazil moved 2 armies into North Africa.",
+    "Brazil eliminated Japan.", "Brazil moved 1 armies to Egypt.", `${game.players[1].name} is up.`];
+  const replay = gameView(game, game.players[1].id).replay!;
+  assert.deepEqual(replay.steps.map(step => step.active.map(id => territories[id].name)),
+    [["Egypt"], ["North Africa", "Egypt"], ["North Africa"], ["North Africa"], [], ["Egypt"]]);
+});
+
+test("a renamed player's legacy replay stops at their last handoff, including skipped seats", () => {
+  const game = newGame([...users, { id: "Dan", name: "Dan" }], 0);
+  const [a, b, c, d] = game.players;
+  b.out = true;
+  game.log = [`${a.name} goes first.`, `${a.name} deployed 1 to Brazil.`, `${c.name} is up.`,
+    `${c.name} attacked North Africa from Brazil.`, `${d.name} is up.`, `${d.name} ended their turn.`, `${a.name} is up.`];
+  game.roundTurn = 3;
+  a.name = "Renamed";
+  assert.deepEqual(gameView(game, a.id).replay!.steps.map(step => step.index), [3, 5]);
+  d.name = "Another";
+  assert.deepEqual(gameView(game, d.id).replay!.steps, []);
+  assert.deepEqual(gameView(game, c.id).replay!.steps.map(step => step.index), [5]);
+});
+
+test("replaying a frozen old snapshot cannot change a newer active turn", () => {
+  const game = newGame(users, 0);
+  takeTurn(game);
+  const previous = gameView(game, game.players[2].id).replay!;
+  for (const tile of [...previous.board, ...previous.steps.flatMap(s => s.changes)]) Object.freeze(tile);
+  Object.freeze(previous.board);
+  const id = game.players[1].id;
+  play(game, id, { type: "start" }, 0);
+  const to = game.board.findIndex(tile => tile.owner === 1);
+  play(game, id, { type: "deploy", to, count: game.troops }, 0);
+  const live = structuredClone(game);
+  const replayed = previous.steps.reduce(applyStep, previous.board);
+  assert.notDeepEqual(replayed, game.board);
+  assert.deepEqual(game, live);
+  assert.equal(gameView(game, game.players[2].id).replay, undefined);
+});
