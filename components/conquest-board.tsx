@@ -166,9 +166,8 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const tradePopup = deploying && (requiredTrade || (trading && game.hasTradeSet));
   const hasPopup = tradePopup || (deploying && target >= 0 && game.troops > 0)
     || (moving && (occupation || target >= 0));
-  const phaseControl: { label: string; type: "start" | "done-attacking" | "end" } | undefined = myTurn && !occupation
-    ? game.phase === "waiting" ? { label: game.roundTurn === 0 ? "Start game" : "Start turn", type: "start" }
-      : attacking ? { label: "End attack", type: "done-attacking" }
+  const phaseControl: { label: string; type: "done-attacking" | "end" } | undefined = myTurn && !occupation
+    ? attacking ? { label: "End attack", type: "done-attacking" }
       : fortifying ? { label: "End turn", type: "end" }
       : undefined
     : undefined;
@@ -289,6 +288,10 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   </>;
 
   const activeSeat = game.phase === "finished" ? -1 : game.turn;
+  const standings = game.players.map((player, index) => {
+    const holdings = game.board.filter(tile => tile.owner === index);
+    return { ...player, countries: holdings.length, armies: holdings.reduce((total, tile) => total + tile.armies, 0) };
+  });
   const playerStats = menu === "Player stats" && (
     <div className="player-summary">
       <table aria-label="Player stats">
@@ -299,16 +302,15 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
           <th scope="col">Cards</th>
           <th scope="col">Expected armies</th>
         </tr></thead>
-        <tbody>{game.players.map((player, index) => {
-          const holdings = game.board.filter(tile => tile.owner === index);
+        <tbody>{standings.map((player, index) => {
           return <tr key={index} aria-current={index === activeSeat ? "true" : undefined}>
             <th scope="row">
               <span className="swatch" style={{ background: playerColors[index] }} />{" "}
               {player.out ? <s>{player.name}</s> : player.name}{index === game.seat && " (you)"}
               {index === activeSeat && <small>Current turn</small>}
             </th>
-            <td>{holdings.length}</td>
-            <td>{holdings.reduce((total, tile) => total + tile.armies, 0)}</td>
+            <td>{player.countries}</td>
+            <td>{player.armies}</td>
             <td>{player.count}</td>
             <td>{player.nextArmies ? `+${player.nextArmies}` : "—"}</td>
           </tr>;
@@ -324,6 +326,9 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
       </div>}
     </div>
   );
+  const turnTime = game.practice
+    ? <small>{game.turn === 0 ? "Gold" : "Teal"}</small>
+    : <small className="turn-clock">{now === null ? "…" : remaining(game.deadline, now)} left</small>;
   const rounds = diceIndex === undefined ? undefined : game.turnRolls?.[diceIndex];
   const showDice = (index?: number) => index !== undefined && game.turnRolls?.[index]?.length
     ? () => setDiceIndex(index) : undefined;
@@ -343,23 +348,51 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
           <strong>Replay</strong>
           <span>{replay.index + 1} / {replay.steps.length}</span>
           {step?.legacy && <small>Partial history</small>}
+        </> : game.phase === "waiting" ? <>
+          {myTurn ? <button type="button" className="turn-box" disabled={controlsDisabled || !!menu}
+            onClick={() => void submit({ type: "start" })}>
+            {game.roundTurn === 0 ? "Start game" : "Start turn"}{turnTime}
+          </button> : <div className="turn-box waiting-turn">
+            <span title={title}>{title}</span>{turnTime}
+          </div>}
+          {!!game.replay?.steps.length &&
+            <button type="button" className="secondary" disabled={controlsDisabled || !!menu}
+              onClick={startReplay}>Replay</button>}
         </> : <>
-          <strong>{game.phase === "waiting" ? "Waiting" : deploying ? "Deploy" : stages[game.phase]}</strong>
-          {game.practice && game.phase !== "finished" && <span style={{ color: playerColors[game.turn] }}>
-            {game.turn === 0 ? "Gold" : "Teal"}
-          </span>}
-          {!game.practice && game.phase !== "finished" && <span className="turn-clock" aria-label="Time remaining">
-            {now === null ? "…" : remaining(game.deadline, now)}
-          </span>}
+          <strong>{deploying ? "Deploy" : stages[game.phase]}</strong>
+          {game.phase !== "finished" && turnTime}
           {!myTurn && <span>{title}</span>}
           {deploying && <span>{game.troops} left</span>}
           {phaseControl && <button type="button" disabled={controlsDisabled || !!menu}
             onClick={() => void submit({ type: phaseControl.type })}>{phaseControl.label}</button>}
-          {game.phase === "waiting" && !!game.replay?.steps.length &&
-            <button type="button" className="secondary" disabled={controlsDisabled || !!menu}
-              onClick={startReplay}>View past turns</button>}
         </>}
       </div>
+      {!replay && <button type="button" className="sidebar-stats" aria-label="Open player stats"
+        disabled={!!menu} onClick={() => setMenu("Player stats")}>
+        <span className="stat-line stat-icons" aria-hidden="true">
+          <span />
+          <svg viewBox="0 0 20 20"><title>Countries</title>
+            <circle cx="10" cy="10" r="8" /><ellipse cx="10" cy="10" rx="3.6" ry="8" /><path d="M2 10h16" />
+          </svg>
+          <svg viewBox="0 0 20 20"><title>Armies</title>
+            <circle cx="10" cy="3.5" r="2" fill="currentColor" stroke="none" />
+            <path d="M10 7v5m-5-2 5-3 5 3m-9 8 4-6 4 6" strokeWidth="2" />
+          </svg>
+          <svg viewBox="0 0 20 20"><title>Cards</title>
+            <rect x="4.5" y="2" width="11" height="16" rx="1.7" /><path d="M7.5 5h1m3 10h1" />
+          </svg>
+          <svg viewBox="0 0 20 20"><title>Expected armies</title><path d="M4 10h12M10 4v12" strokeWidth="2.4" /></svg>
+        </span>
+        {standings.map((player, index) => (
+          <span key={index} className="stat-line" title={player.name} data-out={player.out}
+            aria-current={index === activeSeat ? "true" : undefined}>
+            <span className="swatch" style={{ background: playerColors[index] }} />
+            <span>{player.countries}</span><span>{player.armies}</span><span>{player.count}</span>
+            <span>{player.nextArmies ? `+${player.nextArmies}` : "—"}</span>
+          </span>
+        ))}
+        {game.phase !== "finished" && <span className="sidebar-trade">Trade <b>+{game.trade}</b></span>}
+      </button>}
       {!replay && <button type="button" className="secondary" aria-expanded={!!menu}
         onClick={() => setMenu(menu ? null : "Menu")}>{menu ? "Close" : "Menu"}{marker}</button>}
     </aside>
