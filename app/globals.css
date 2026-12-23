@@ -292,20 +292,24 @@ html:has(.game-shell) { overflow: hidden; }
   overflow: hidden;
 }
 .map-sidebar .sidebar-stats {
-  display: block;
+  display: grid;
+  grid-template-columns: repeat(5, max-content);
+  justify-content: space-between;
+  margin-inline: -3px;
   flex: none;
   border: 0;
   padding: 0;
   background: transparent;
   color: var(--text);
-  font-size: clamp(.75rem, 13cqw, .8125rem);
+  font-size: clamp(.6875rem, 13cqw, .8125rem);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 .stat-line {
   display: grid;
-  grid-template-columns: 13% 1fr 1.25fr .85fr 1.2fr;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   place-items: center;
   min-height: clamp(15px, calc(10cqh - 16px), 21px);
 }
@@ -314,7 +318,7 @@ html:has(.game-shell) { overflow: hidden; }
 .stat-line[data-out="true"] { opacity: .6; text-decoration: line-through; }
 .stat-icons, .sidebar-trade { color: #c1d4d7; }
 .stat-icons svg {
-  width: 16px;
+  width: clamp(13px, 15cqw, 16px);
   height: 16px;
   fill: none;
   stroke: currentColor;
@@ -324,7 +328,7 @@ html:has(.game-shell) { overflow: hidden; }
 }
 .stat-line > :last-child { color: #95e0a8; }
 .sidebar-trade {
-  display: block;
+  grid-column: 1 / -1;
   margin-top: 4px;
   border-top: 1px solid var(--border);
   padding-top: 7px;
