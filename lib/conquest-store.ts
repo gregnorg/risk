@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { Resend } from "resend";
-import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, MoveError, newGame, play, removeDeletedPlayers, type Game, type Move } from "./conquest.ts";
+import { advanceCapture, advanceCompletedDeployment, advanceExpired, gameView, MoveError, newGame, newPracticeGame, play, removeDeletedPlayers, type Game, type Move } from "./conquest.ts";
 import { queueGameEmails, sendGameEmails } from "./game-email.ts";
 import { pool } from "./db.ts";
 import { withTransaction } from "./transaction.ts";
@@ -10,6 +10,7 @@ type Row = { id: string; game_number: number; state: Game; revision: number; rem
 const day = 86_400_000;
 
 function deadlines(game: Game) {
+  if (game.practice) return [null, null];
   return [
     game.phase === "finished" ? null : new Date(game.deadline),
     game.phase === "waiting" ? new Date(game.deadline - day) : null,
@@ -48,6 +49,26 @@ export async function createGame(creator: string, opponents: string[]) {
   });
 }
 
+// Operator-only setup. A single membership controls two independent seats.
+export async function ensurePracticeGame(username: string) {
+  return withTransaction(async client => {
+    const { rows } = await client.query<{ id: string; name: string }>(
+      'SELECT id, username AS name FROM "user" WHERE username = $1 FOR UPDATE', [username],
+    );
+    if (rows.length !== 1) throw new MoveError("Expected one practice player.");
+    const owner = rows[0];
+    const existing = await client.query<{ id: string }>(
+      `SELECT g.id FROM conquest_game g JOIN conquest_player p ON p.game_id = g.id
+       WHERE p.user_id = $1 AND g.state->>'practice' = 'true' AND g.state->>'phase' <> 'finished'`, [owner.id],
+    );
+    if (existing.rows.length) return existing.rows[0].id;
+    const id = crypto.randomUUID();
+    await client.query("INSERT INTO conquest_game (id, state) VALUES ($1, $2)", [id, newPracticeGame(owner, Date.now())]);
+    await client.query("INSERT INTO conquest_player (game_id, user_id) VALUES ($1, $2)", [id, owner.id]);
+    return id;
+  });
+}
+
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 async function withGame<T>(id: string, operation: (client: PoolClient, row: Row) => Promise<T>) {
@@ -60,7 +81,7 @@ async function withGame<T>(id: string, operation: (client: PoolClient, row: Row)
     const previousWinner = state.winner;
     const previousOut = state.players.map(player => player.out);
     const result = await operation(client, row);
-    if (row.revision !== revision) {
+    if (!state.practice && row.revision !== revision) {
       await queueGameEmails(client, id, row.game_number, state, previousWinner, previousOut);
     }
     return result;
@@ -69,6 +90,7 @@ async function withGame<T>(id: string, operation: (client: PoolClient, row: Row)
 
 export async function readGame(id: string, userId?: string) {
   return withGame(id, async (client, row) => {
+    if (row.state.practice && row.state.players[0].id !== userId) return null;
     if (advanceExpired(row.state, Date.now()) || advanceCapture(row.state) || advanceCompletedDeployment(row.state)) await save(client, row);
     return { game: gameView(row.state, userId), revision: row.revision };
   });
@@ -76,6 +98,7 @@ export async function readGame(id: string, userId?: string) {
 
 export async function submitMove(id: string, userId: string, revision: number, move: Move) {
   return withGame(id, async (client, row) => {
+    if (row.state.practice && row.state.players[0].id !== userId) return null;
     const now = Date.now();
     if (advanceExpired(row.state, now) || advanceCapture(row.state) || advanceCompletedDeployment(row.state)) await save(client, row);
     let error: string | undefined;
@@ -103,11 +126,13 @@ export async function hideFinishedGame(id: string, userId: string) {
 }
 
 export async function listGames(userId?: string) {
-  const relation = userId ? "JOIN conquest_player p ON p.game_id = g.id AND p.user_id = $1 AND NOT p.hidden" : "";
+  const relation = userId ? "JOIN conquest_player p ON p.game_id = g.id AND p.user_id = $1 AND NOT p.hidden" :
+    "WHERE g.state->>'practice' IS DISTINCT FROM 'true'";
   const { rows } = await pool.query<{
     id: string; number: number; players: { name: string; out: boolean }[];
-    phase: Game["phase"]; current: string; winner: string | null; myTurn: boolean;
+    phase: Game["phase"]; current: string; winner: string | null; myTurn: boolean; practice: boolean;
   }>(`SELECT g.id, g.game_number AS number,
+           (g.state->>'practice' = 'true') IS TRUE AS practice,
            ${userId ? `(${currentTurnCondition}) IS TRUE` : "false"} AS "myTurn",
            (SELECT jsonb_agg(jsonb_build_object('name', player->>'name', 'out', player->'out') ORDER BY seat)
             FROM jsonb_array_elements(g.state->'players') WITH ORDINALITY AS roster(player, seat)) AS players,
@@ -153,7 +178,7 @@ export async function maintainGames() {
     try {
       await withGame(id, async (client, row) => {
         const now = Date.now();
-        if (row.state.phase !== "waiting" || !row.reminder_at || +row.reminder_at > now || row.state.deadline <= now) return;
+        if (row.state.practice || row.state.phase !== "waiting" || !row.reminder_at || +row.reminder_at > now || row.state.deadline <= now) return;
         const player = row.state.players[row.state.turn];
         const { rows } = await client.query<{ email: string }>('SELECT email FROM "user" WHERE id = $1 AND game_emails', [player.id]);
         if (rows[0]) {

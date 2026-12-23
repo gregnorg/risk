@@ -109,4 +109,48 @@ test("game numbers survive migration and finished games are hidden per player", 
       assert.equal(topic, "wartable-turns");
     }
   });
+
+  await t.test("one account can play both private seats without reminders, badges or win emails", async () => {
+    const { ensurePracticeGame, readGame, submitMove } = await import("../lib/conquest-store.ts");
+    const { territories } = await import("../lib/world.ts");
+    await pool.query(`ALTER TABLE "user" ADD COLUMN username text;
+      UPDATE "user" SET username = 'Bob' WHERE id = 'b'`);
+    const publicBefore = await listGames();
+    const notifications = await currentTurnNumbers("b");
+    const id = await ensurePracticeGame("Bob");
+    assert.equal(await ensurePracticeGame("Bob"), id);
+    assert.deepEqual(await listGames(), publicBefore);
+    assert.ok(!(await listGames("a")).some(g => g.id === id));
+    assert.equal((await listGames("b")).find(g => g.id === id)?.practice, true);
+    assert.equal(await readGame(id), null);
+    assert.equal(await readGame(id, "a"), null);
+    assert.equal(await submitMove(id, "a", 0, { type: "start" }), null);
+    const first = await submitMove(id, "b", 0, { type: "start" });
+    assert.equal(first!.game.seat, 0);
+    const to = first!.game.board.findIndex(tile => tile.owner === 0);
+    await submitMove(id, "b", 1, { type: "deploy", to, count: first!.game.troops });
+    await submitMove(id, "b", 2, { type: "done-attacking" });
+    const second = await submitMove(id, "b", 3, { type: "end" });
+    assert.equal(second!.game.seat, 1);
+    assert.equal(second!.game.turn, 1);
+    assert.deepEqual(await currentTurnNumbers("b"), notifications);
+    const saved = (await pool.query("SELECT * FROM conquest_game WHERE id = $1", [id])).rows[0];
+    assert.equal(saved.deadline, null);
+    assert.equal(saved.reminder_at, null);
+    const game = saved.state;
+    game.players[1].cards = [2];
+    game.deadline = 1;
+    game.board.forEach((tile: { owner: number }) => { tile.owner = 1; });
+    const target = territories[0].adjacent[0];
+    game.board[target] = { owner: 0, armies: 1 };
+    game.board[0].armies = 500;
+    await pool.query("UPDATE conquest_game SET state = $2 WHERE id = $1", [id, game]);
+    const start = await submitMove(id, "b", 4, { type: "start" });
+    assert.equal(start!.game.hand[0].id, 2);
+    await submitMove(id, "b", 5, { type: "deploy", to: 0, count: start!.game.troops });
+    const win = await submitMove(id, "b", 6, { type: "attack", from: 0, to: target, dice: 3, auto: true });
+    assert.equal(win!.game.winner, 1);
+    assert.equal((await pool.query("SELECT FROM conquest_email WHERE game_id = $1", [id])).rowCount, 0);
+    assert.deepEqual(await listGames(), publicBefore);
+  });
 });

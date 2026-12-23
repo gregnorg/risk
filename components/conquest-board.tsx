@@ -137,7 +137,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const target = targetOptions.some(({ id }) => id === selectedTarget) ? selectedTarget : -1;
   const maxSource = (game.board[source]?.armies ?? 1) - 1;
   const occupation = game.occupation;
-  const controlsDisabled = pending || (now !== null && now >= game.deadline);
+  const controlsDisabled = pending || (!game.practice && now !== null && now >= game.deadline);
   const occupationMax = occupation ? game.board[occupation.from].armies - 1 : 0;
   const requiredTrade = game.hand.length >= 5;
   const tradePopup = deploying && (requiredTrade || (trading && game.hasTradeSet));
@@ -317,7 +317,10 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     <aside inert={mobileChat || !!rounds} className="map-sidebar" aria-label="Game controls">
       <div className="map-phase-controls">
         <strong>{game.phase === "waiting" ? "Waiting" : deploying ? "Deploy" : stages[game.phase]}</strong>
-        {game.phase !== "finished" && <span className="turn-clock" aria-label="Time remaining">
+        {game.practice && game.phase !== "finished" && <span style={{ color: playerColors[game.turn] }}>
+          {game.turn === 0 ? "Gold" : "Teal"}
+        </span>}
+        {!game.practice && game.phase !== "finished" && <span className="turn-clock" aria-label="Time remaining">
           {now === null ? "…" : remaining(game.deadline, now)}
         </span>}
         {!myTurn && <span>{title}</span>}

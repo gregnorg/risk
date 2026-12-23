@@ -1,6 +1,6 @@
 import { pool } from "./db.ts";
 
-export const currentTurnCondition = `g.deadline > now() AND g.state->>'phase' <> 'finished'
+export const currentTurnCondition = `g.state->>'practice' IS DISTINCT FROM 'true' AND g.deadline > now() AND g.state->>'phase' <> 'finished'
      AND g.state->'players'->((g.state->>'turn')::int)->>'id' = p.user_id`;
 
 const currentTurnsFrom = (userId: "$1" | 's."userId"') =>

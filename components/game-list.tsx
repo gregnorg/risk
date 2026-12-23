@@ -13,7 +13,7 @@ export function GameList({ games, removeGame }: GameListProps) {
     <li key={game.id}>
       <Link href={`/games/${game.id}`}>
         <div>
-          <strong>Game #{game.number}</strong>
+          <strong>Game #{game.number}{game.practice && " · Private practice"}</strong>
           <span>{game.players.map(({ name, out }, seat) => (
             <Fragment key={seat}>
               {seat > 0 && " · "}

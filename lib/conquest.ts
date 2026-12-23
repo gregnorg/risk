@@ -9,6 +9,7 @@ export type Player = { id: string; name: string; cards: number[]; misses: number
 type Holding = { owner: number | null; armies: number };
 type Occupation = { from: number; to: number; minimum: number };
 export type Game = {
+  practice?: boolean;
   players: Player[];
   board: Holding[];
   turn: number;
@@ -60,7 +61,16 @@ function shuffle<T>(source: readonly T[]) {
 export function newGame(users: { id: string; name: string }[], now: number): Game {
   requireMove(users.length >= 2 && users.length <= 6 && new Set(users.map((user) => user.id)).size === users.length,
     "Choose between two and six distinct players.");
-  const players = shuffle(users).map((user) => ({ ...user, cards: [], misses: 0, out: false }));
+  return deal(shuffle(users), now);
+}
+
+export function newPracticeGame(owner: { id: string; name: string }, now: number): Game {
+  const seats = ["Gold", "Teal"].map(color => ({ id: owner.id, name: `${owner.name} (${color})` }));
+  return { ...deal(seats, now), practice: true };
+}
+
+function deal(users: { id: string; name: string }[], now: number): Game {
+  const players = users.map((user) => ({ ...user, cards: [], misses: 0, out: false }));
   const order = shuffle(territories.map(({ id }) => id));
   const board = territories.map((): Holding => ({ owner: null, armies: 3 }));
   const dealt = order.length - order.length % players.length;
@@ -199,6 +209,7 @@ export function removeDeletedPlayers(game: Game, deletedIds: string[], now: numb
 }
 
 export function advanceExpired(game: Game, now: number) {
+  if (game.practice) return false;
   // Older saves may already have a sole survivor with a pending deadline.
   if (finishIfLastPlayer(game)) return true;
   if (game.phase === "finished" || game.deadline > now) return false;
@@ -235,7 +246,7 @@ export function advanceCompletedDeployment(game: Game) {
 
 export function play(game: Game, userId: string, move: Move, now: number) {
   const player = game.players[game.turn];
-  requireMove(game.phase !== "finished" && game.deadline > now && player.id === userId, "You cannot act on this turn.");
+  requireMove(game.phase !== "finished" && (game.practice || game.deadline > now) && player.id === userId, "You cannot act on this turn.");
   requireMove(!game.occupation || move.type === "occupy", "Choose how many armies to move into the captured territory.");
   if (game.phase !== "waiting" && player.cards.length >= 5 && !game.occupation && move.type !== "occupy") {
     requireMove(move.type === "trade", "Trade in a set before continuing.");
@@ -340,10 +351,11 @@ export function play(game: Game, userId: string, move: Move, now: number) {
 }
 
 export function gameView(game: Game, userId: string | undefined) {
-  const seat = game.players.findIndex(player => player.id === userId);
+  const seat = game.practice && game.players[game.turn].id === userId
+    ? game.turn : game.players.findIndex(player => player.id === userId);
   const hand = game.players[seat]?.cards ?? [];
   return {
-    board: game.board, turn: game.turn, phase: game.phase, deadline: game.deadline,
+    board: game.board, turn: game.turn, phase: game.phase, deadline: game.deadline, practice: game.practice,
     lastAttack: game.lastAttack, turnRolls: game.turnRolls,
     troops: game.troops, occupation: game.occupation, winner: game.winner, log: game.log,
     roundTurn: game.roundTurn, trade: tradeValue(game.trades),
