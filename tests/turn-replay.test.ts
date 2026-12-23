@@ -98,9 +98,11 @@ test("a trade highlights the bonus country without including the player's cards"
 
 test("automatic deployment and removal replay only affected countries", () => {
   const game = newGame(users, 0);
+  const before = structuredClone(game.board);
   game.players[0].misses = 2;
   advanceExpired(game, game.deadline);
   const replay = gameView(game, game.players[1].id).replay!;
+  assert.deepEqual(replay.board, before);
   assert.ok(replay.steps[0].active.length > 0);
   assert.equal(replay.steps[1].active.length, 14);
   assert.ok(replay.steps[1].changes.every(tile => tile.owner === null));
@@ -119,7 +121,8 @@ test("older games fall back to named countries without inventing historical armi
   const replay = gameView(game, a.id).replay!;
   assert.deepEqual(replay.steps.map(step => step.index), [3, 5]);
   assert.deepEqual(replay.steps[0].active.map(i => territories[i].name), ["Brazil", "North Africa"]);
-  assert.ok(replay.steps.every(step => step.legacy && !step.changes.length));
+  assert.ok(replay.steps[0].legacy);
+  assert.ok(replay.steps.every(step => !step.changes.length));
 });
 
 test("legacy highlights come from move destinations and sources, never player names", () => {
@@ -190,4 +193,50 @@ test("history binds both sides of an elimination to IDs through renames and user
   removeDeletedPlayers(game, [next.id], 0);
   assert.equal(gameView(game, actor.id).log.at(-1), "NewAttacker won the game.");
   assert.ok(gameView(game, actor.id).log.some(line => line.startsWith(`${next.name} was eliminated`)));
+});
+
+test("legacy practice playback changes actual army counts and colors without touching live holdings", () => {
+  const game = newPracticeGame(users[0], 0);
+  const [gold, teal] = game.players;
+  game.turn = 1;
+  game.log = [`${gold.name} goes first.`, `${gold.name} started their turn.`,
+    `${gold.name} deployed 7 to Afghanistan.`, `${gold.name} finished deploying.`,
+    `${gold.name} attacked Middle East from Afghanistan. Attacker lost 43 · Defender lost 50 · Dice were fair`,
+    `${gold.name} captured Middle East.`, `${gold.name} moved 13 armies into Middle East.`,
+    `${gold.name} finished attacking.`, `${gold.name} ended their turn.`, `${teal.name} is up.`];
+  const from = 29, to = 30;
+  game.board[from] = { owner: 0, armies: 1 };
+  game.board[to] = { owner: 0, armies: 13 };
+  const saved = structuredClone(game);
+  const { board, steps } = gameView(game, teal.id).replay!;
+  assert.ok(steps.every(s => !s.legacy));
+  let frame = board;
+  const counts = steps.map(step => {
+    frame = applyStep(frame, step);
+    return [frame[from].armies, frame[to].armies, frame[to].owner];
+  });
+  assert.deepEqual(counts.slice(0, 6), [[50, 50, 1], [57, 50, 1], [57, 50, 1], [14, 0, 1], [14, 0, 0], [1, 13, 0]]);
+  assert.deepEqual(frame, saved.board);
+  assert.deepEqual(game, saved);
+});
+
+test("older dice and fortification counts flow into newly recorded turns", () => {
+  const game = newGame(users, 0);
+  const [a, b, c] = game.players;
+  game.turn = 1;
+  game.log = [`${a.name} goes first.`, `${a.name} deployed 3 to Alberta.`,
+    `${a.name} attacked Alaska from Alberta (6, 6, 2 vs 2). Losses: 0 attacking, 1 defending.`,
+    `${a.name} captured Alaska.`, `${a.name} moved 5 armies into Alaska.`,
+    `${a.name} finished attacking.`, `${a.name} moved 4 armies to Alberta.`, `${b.name} is up.`];
+  game.board[0] = { owner: 0, armies: 1 };
+  game.board[1] = { owner: 0, armies: 5 };
+  game.board[2].owner = 1;
+  takeTurn(game);
+  const { board, steps } = gameView(game, c.id).replay!;
+  assert.equal(board[0].armies, 1);
+  assert.equal(board[1].armies, 3);
+  assert.deepEqual(steps[3].changes.map(h => h.armies), [1, 5]);
+  assert.deepEqual(steps[5].changes.map(h => h.armies), [1, 5]);
+  assert.deepEqual(steps[5].active, [0, 1]);
+  assert.deepEqual(steps.reduce(applyStep, board), game.board);
 });

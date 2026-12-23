@@ -1,5 +1,5 @@
 import { historyText, participant, type HistoryEntry } from "./game-history.ts";
-import { pastTurns, recordAction, trimReplay, type TurnReplay } from "./turn-replay.ts";
+import { beginReplay, pastTurns, recordAction, trimReplay, type TurnReplay } from "./turn-replay.ts";
 import { friendlyPath, regions, territories } from "./world.ts";
 import { attackLuck, attackSummary } from "./attack-luck.ts";
 
@@ -202,6 +202,7 @@ export function removeDeletedPlayers(game: Game, deletedIds: string[], now: numb
   let changed = false;
   for (const [seat, player] of game.players.entries()) {
     if (player.out || !deletedIds.includes(player.id)) continue;
+    beginReplay(game);
     if (seat === game.turn && game.occupation) occupy(game, game.occupation.minimum);
     const active = neutralize(game, seat);
     recordAction(game, "was eliminated because their account was deleted. Their territories are now neutral.", active, { seat });
@@ -224,6 +225,7 @@ export function advanceExpired(game: Game, now: number) {
   if (game.phase === "finished" || game.deadline > now) return false;
   const player = game.players[game.turn];
   if (game.phase === "waiting") {
+    beginReplay(game);
     player.misses++;
     const holdings = game.board.flatMap(({ owner }, id) => owner === game.turn ? [id] : []);
     const count = reinforcement(game);
@@ -265,6 +267,7 @@ export function play(game: Game, userId: string, move: Move, now: number) {
   if (game.phase !== "waiting" && player.cards.length >= 5 && !game.occupation && move.type !== "occupy") {
     requireMove(move.type === "trade", "Trade in a set before continuing.");
   }
+  beginReplay(game);
   switch (move.type) {
     case "start":
       requireMove(game.phase === "waiting", "The turn has already started.");

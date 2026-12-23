@@ -342,7 +342,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         {replay ? <>
           <strong>Replay</strong>
           <span>{replay.index + 1} / {replay.steps.length}</span>
-          {step?.legacy && <small>Current map</small>}
+          {step?.legacy && <small>Partial history</small>}
         </> : <>
           <strong>{game.phase === "waiting" ? "Waiting" : deploying ? "Deploy" : stages[game.phase]}</strong>
           {game.practice && game.phase !== "finished" && <span style={{ color: playerColors[game.turn] }}>
@@ -386,7 +386,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         : game.lastAttack && <AttackLine text={attackSummary(game.lastAttack)} show={showDice(game.lastAttack.logIndex)} />}
     </div>
     <div className="map-frame" inert={!!menu || !!rounds}>
-      <WorldMap holdings={step?.legacy ? game.board : replay?.board ?? game.board} highlights={step?.active} source={occupation?.from ?? source} target={occupation?.to ?? target}
+      <WorldMap holdings={replay?.board ?? game.board} highlights={step?.active} source={occupation?.from ?? source} target={occupation?.to ?? target}
         route={fortifying && target >= 0 ? friendlyRoute(game, source, target) : undefined}
         destinations={(moving && !occupation) || (deploying && !tradePopup)
           ? (fortifying && source < 0 ? sourceOptions : targetOptions).map(({ id }) => id) : undefined}
