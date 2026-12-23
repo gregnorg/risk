@@ -41,10 +41,11 @@ type MapProps = {
   children?: ReactNode;
   route?: number[];
   destinations?: number[];
+  highlights?: number[];
   onSelect?: (id: number) => void;
 };
 
-export function WorldMap({ holdings, source, target, onSelect, children, destinations, route }: MapProps) {
+export function WorldMap({ holdings, source, target, onSelect, children, destinations, route, highlights }: MapProps) {
   const clip = useId();
   return <div className="world-map">
     <svg viewBox="0 0 1000 450" role={onSelect ? undefined : "img"} aria-label="World conquest map">
@@ -67,6 +68,8 @@ export function WorldMap({ holdings, source, target, onSelect, children, destina
             fill="none" stroke={linked ? "#fff3d8" : "#dfdfc6"} strokeOpacity={linked ? ".9" : ".65"}
             strokeWidth={linked ? 2 : 1.25} strokeDasharray="3 3" />;
         })}
+        {highlights?.map(id => <polygon key={id} points={territories[id].shape}
+          fill="#ffce6b" fillOpacity=".36" stroke="#fff3b0" strokeWidth="4" strokeLinejoin="round" />)}
         {route?.slice(1).map((to, index) => {
           const from = route[index];
           const crossing = waterCrossings.find(([a, b]) => (a === from && b === to) || (a === to && b === from));

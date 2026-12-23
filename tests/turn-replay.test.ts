@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { advanceExpired, gameView, newGame, newPracticeGame, play, removeDeletedPlayers, type Game } from "../lib/conquest.ts";
+import { applyStep } from "../lib/turn-replay.ts";
+import { territories } from "../lib/world.ts";
+
+const users = ["Ada", "Bea", "Cal"].map(name => ({ id: name, name }));
+
+function takeTurn(game: Game) {
+  const id = game.players[game.turn].id;
+  const to = game.board.findIndex(tile => tile.owner === game.turn);
+  play(game, id, { type: "start" }, 0);
+  play(game, id, { type: "deploy", to, count: game.troops }, 0);
+  play(game, id, { type: "done-attacking" }, 0);
+  play(game, id, { type: "end" }, 0);
+}
+
+test("replay contains only actions since this seat last played, across multiple rounds", () => {
+  const game = newGame(users, 0);
+  for (let turn = 0; turn < 10; turn++) {
+    const current = game.players[game.turn].id;
+    const replay = gameView(game, current).replay!;
+    assert.equal(replay.steps.length, Math.min(turn, 2) * 5);
+    assert.ok(replay.steps.every(step => !game.log[step.index].startsWith(current)));
+    assert.equal(gameView(game, undefined).replay, undefined);
+    for (const [seat, player] of game.players.entries()) {
+      const personal = gameView(game, player.id).replay!;
+      const elapsed = (game.turn - seat + 2) % 3;
+      assert.equal(personal.steps.length, Math.min(turn, elapsed) * 5);
+      assert.deepEqual(personal.steps.reduce(applyStep, personal.board), game.board);
+    }
+    const before = structuredClone(game);
+    assert.deepEqual(replay.steps.reduce(applyStep, replay.board), game.board);
+    assert.deepEqual(game, before);
+    takeTurn(game);
+  }
+});
+
+test("replay is unavailable to everyone during active turns", () => {
+  const game = newGame(users, 0);
+  takeTurn(game);
+  for (const phase of ["deploy", "attack", "fortify", "finished"] as const) {
+    game.phase = phase;
+    for (const player of game.players) assert.equal(gameView(game, player.id).replay, undefined);
+  }
+});
+
+test("practice seats replay attacks, captures, occupation and fortification in sequence", () => {
+  const game = newPracticeGame(users[0], 0);
+  const id = users[0].id;
+  const to = territories[0].adjacent[0];
+  game.board[0] = { owner: 0, armies: 500 };
+  game.board[to] = { owner: 1, armies: 1 };
+  const initial = structuredClone(game.board);
+  play(game, id, { type: "start" }, 0);
+  play(game, id, { type: "deploy", to: 0, count: game.troops }, 0);
+  play(game, id, { type: "attack", from: 0, to, auto: true, dice: 3 }, 0);
+  play(game, id, { type: "occupy", count: 8 }, 0);
+  play(game, id, { type: "done-attacking" }, 0);
+  play(game, id, { type: "fortify", from: to, to: 0, count: 2 }, 0);
+  const replay = gameView(JSON.parse(JSON.stringify(game)), id).replay!;
+  assert.deepEqual(replay.board, initial);
+  const [start, deploy, done, attack, capture, occupy, finish, fortify, draw] = replay.steps;
+  assert.deepEqual(deploy.active, [0]);
+  assert.deepEqual(attack.active, [0, to]);
+  assert.deepEqual(attack.changes[1], { owner: 1, armies: 0 });
+  assert.deepEqual(capture.changes, [{ owner: 0, armies: 0 }]);
+  assert.deepEqual(occupy.changes[1], { owner: 0, armies: 8 });
+  assert.deepEqual(fortify.active, [to, 0]);
+  for (const action of [start, done, finish, draw]) assert.equal(action.active.length, 0);
+  assert.deepEqual(replay.steps.reduce(applyStep, replay.board), game.board);
+  assert.equal(game.turnRolls, undefined);
+  takeTurn(game);
+  assert.equal(gameView(game, id).replay!.steps.length, 5);
+});
+
+test("a trade highlights the bonus country without including the player's cards", () => {
+  const game = newGame(users, 0);
+  const player = game.players[0];
+  game.board[0].owner = 0;
+  player.cards = [0, 1, 2];
+  play(game, player.id, { type: "start" }, 0);
+  play(game, player.id, { type: "trade", cards: [0, 1, 2], bonus: 0 }, 0);
+  play(game, player.id, { type: "deploy", to: 0, count: game.troops }, 0);
+  play(game, player.id, { type: "done-attacking" }, 0);
+  play(game, player.id, { type: "end" }, 0);
+  const replay = gameView(game, game.players[1].id).replay!;
+  assert.deepEqual(replay.steps[1].active, [0]);
+  assert.deepEqual(replay.steps[1].changes, [{ owner: 0, armies: 5 }]);
+  assert.ok(!JSON.stringify(replay).includes("cards"));
+});
+
+test("automatic deployment and removal replay only affected countries", () => {
+  const game = newGame(users, 0);
+  game.players[0].misses = 2;
+  advanceExpired(game, game.deadline);
+  const replay = gameView(game, game.players[1].id).replay!;
+  assert.ok(replay.steps[0].active.length > 0);
+  assert.equal(replay.steps[1].active.length, 14);
+  assert.ok(replay.steps[1].changes.every(tile => tile.owner === null));
+  assert.deepEqual(replay.steps.reduce(applyStep, replay.board), game.board);
+  const another = newGame(users, 0);
+  removeDeletedPlayers(another, [another.players[0].id], 0);
+  assert.equal(gameView(another, another.players[1].id).replay!.steps[0].active.length, 14);
+});
+
+test("older games fall back to named countries without inventing historical armies", () => {
+  const game = newGame(users, 0);
+  const [a, b, c] = game.players;
+  game.log = [`${a.name} goes first.`, `${a.name} deployed 1 to Brazil.`, `${b.name} is up.`,
+    `${b.name} attacked North Africa from Brazil.`, `${c.name} is up.`, `${c.name} ended their turn.`, `${a.name} is up.`];
+  game.roundTurn = 3;
+  const replay = gameView(game, a.id).replay!;
+  assert.deepEqual(replay.steps.map(step => step.index), [3, 5]);
+  assert.deepEqual(replay.steps[0].active.map(i => territories[i].name), ["Brazil", "North Africa"]);
+  assert.ok(replay.steps.every(step => step.legacy && !step.changes.length));
+});

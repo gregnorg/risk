@@ -5,6 +5,7 @@ import { GameChat, useUnreadChat } from "./game-chat";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { attackSummary } from "@/lib/attack-luck";
+import { applyStep, type TurnReplay } from "@/lib/turn-replay";
 import { sendMove } from "@/lib/recover-move";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
@@ -116,6 +117,28 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const error = message || (unconfirmed === snapshot.revision
     ? "Move unconfirmed. Check your connection and refresh the board before retrying." : "");
   const { game, revision } = snapshot;
+  const [playback, setPlayback] = useState<{
+    revision: number; steps: TurnReplay["steps"]; board: GameView["board"]; index: number;
+  }>();
+  const replay = playback?.revision === revision ? playback : undefined;
+  const step = replay?.steps[replay.index];
+
+  function startReplay() {
+    if (game.phase !== "waiting" || !game.replay?.steps.length) return;
+    const { board, steps } = game.replay;
+    setPlayback({ revision, steps, board: applyStep(board, steps[0]), index: 0 });
+  }
+
+  useEffect(() => {
+    if (!replay) return;
+    const timer = window.setTimeout(() => {
+      const index = replay.index + 1;
+      const next = replay.steps[index];
+      setPlayback(next ? { ...replay, index, board: applyStep(replay.board, next) } : undefined);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [replay]);
+
   const mobileChat = sideways && menu === "Chat";
   const participant = game.seat >= 0;
   const { unread, setUnread } = useUnreadChat(id, participant && menu !== "Chat");
@@ -316,20 +339,29 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   return <section className="game-shell" data-sideways={sideways}>
     <aside inert={mobileChat || !!rounds} className="map-sidebar" aria-label="Game controls">
       <div className="map-phase-controls">
-        <strong>{game.phase === "waiting" ? "Waiting" : deploying ? "Deploy" : stages[game.phase]}</strong>
-        {game.practice && game.phase !== "finished" && <span style={{ color: playerColors[game.turn] }}>
-          {game.turn === 0 ? "Gold" : "Teal"}
-        </span>}
-        {!game.practice && game.phase !== "finished" && <span className="turn-clock" aria-label="Time remaining">
-          {now === null ? "…" : remaining(game.deadline, now)}
-        </span>}
-        {!myTurn && <span>{title}</span>}
-        {deploying && <span>{game.troops} left</span>}
-        {phaseControl && <button type="button" disabled={controlsDisabled || !!menu}
-          onClick={() => void submit({ type: phaseControl.type })}>{phaseControl.label}</button>}
+        {replay ? <>
+          <strong>Replay</strong>
+          <span>{replay.index + 1} / {replay.steps.length}</span>
+          {step?.legacy && <small>Current map</small>}
+        </> : <>
+          <strong>{game.phase === "waiting" ? "Waiting" : deploying ? "Deploy" : stages[game.phase]}</strong>
+          {game.practice && game.phase !== "finished" && <span style={{ color: playerColors[game.turn] }}>
+            {game.turn === 0 ? "Gold" : "Teal"}
+          </span>}
+          {!game.practice && game.phase !== "finished" && <span className="turn-clock" aria-label="Time remaining">
+            {now === null ? "…" : remaining(game.deadline, now)}
+          </span>}
+          {!myTurn && <span>{title}</span>}
+          {deploying && <span>{game.troops} left</span>}
+          {phaseControl && <button type="button" disabled={controlsDisabled || !!menu}
+            onClick={() => void submit({ type: phaseControl.type })}>{phaseControl.label}</button>}
+          {game.phase === "waiting" && !!game.replay?.steps.length &&
+            <button type="button" className="secondary" disabled={controlsDisabled || !!menu}
+              onClick={startReplay}>View past turns</button>}
+        </>}
       </div>
-      <button type="button" className="secondary" aria-expanded={!!menu}
-        onClick={() => setMenu(menu ? null : "Menu")}>{menu ? "Close" : "Menu"}{marker}</button>
+      {!replay && <button type="button" className="secondary" aria-expanded={!!menu}
+        onClick={() => setMenu(menu ? null : "Menu")}>{menu ? "Close" : "Menu"}{marker}</button>}
     </aside>
     {menu && <MenuLayer mobile={mobileChat} close={() => setMenu(null)}>
       <section className="map-menu" inert={!!rounds} aria-label={menu} onClick={(event) => event.stopPropagation()}>
@@ -350,10 +382,11 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
     </MenuLayer>}
     {rounds && <DiceDetails rounds={rounds} close={() => setDiceIndex(undefined)} />}
     <div className="attack-result" role="status" aria-atomic="true" inert={!!menu || !!rounds}>
-      {game.lastAttack && <AttackLine text={attackSummary(game.lastAttack)} show={showDice(game.lastAttack.logIndex)} />}
+      {step ? <span className="replay-action">{step.label ?? game.log[step.index].split(". Attacker lost ")[0]}</span>
+        : game.lastAttack && <AttackLine text={attackSummary(game.lastAttack)} show={showDice(game.lastAttack.logIndex)} />}
     </div>
     <div className="map-frame" inert={!!menu || !!rounds}>
-      <WorldMap holdings={game.board} source={occupation?.from ?? source} target={occupation?.to ?? target}
+      <WorldMap holdings={step?.legacy ? game.board : replay?.board ?? game.board} highlights={step?.active} source={occupation?.from ?? source} target={occupation?.to ?? target}
         route={fortifying && target >= 0 ? friendlyRoute(game, source, target) : undefined}
         destinations={(moving && !occupation) || (deploying && !tradePopup)
           ? (fortifying && source < 0 ? sourceOptions : targetOptions).map(({ id }) => id) : undefined}
