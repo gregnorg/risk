@@ -233,10 +233,55 @@ test("manual attack shows the actual losses until the attack phase ends", () => 
   play(game, id, { type: "attack", from, to, dice: 3, auto: false }, 0);
   const defeated = 3 - game.board[to].armies;
   assert.deepEqual(gameView(game, id).lastAttack, {
+    logIndex: 1,
     lost: 4 - game.board[from].armies, defeated, luck: ["unlucky", "fair", "lucky"][defeated],
   });
+  const rolls = game.turnRolls![1];
+  assert.equal(rolls.length, 1);
+  assert.equal(rolls[0].attacker.length, 3);
+  assert.equal(rolls[0].defender.length, 2);
+  const summary = game.log[1];
+  assert.ok(summary.endsWith(`Attacker lost ${2 - defeated} · Defender lost ${defeated} · Dice were ${game.lastAttack!.luck}`));
+  assert.ok(!summary.includes(" vs "));
+  play(game, id, { type: "attack", from, to, dice: 1, auto: false }, 0);
+  assert.deepEqual(game.turnRolls![1], rolls);
+  assert.equal(game.turnRolls![2][0].attacker.length, 1);
+  const expired = structuredClone(game);
+  advanceExpired(expired, expired.deadline);
+  assert.equal(expired.turnRolls, undefined);
+  if (game.occupation) play(game, id, { type: "occupy", count: 1 }, 0);
   play(game, id, { type: "done-attacking" }, 0);
   assert.equal(gameView(game, id).lastAttack, undefined);
+  assert.equal(Object.keys(gameView(game, id).turnRolls!).length, 2);
+  play(game, id, { type: "end" }, 0);
+  assert.equal(game.turnRolls, undefined);
+  assert.equal(game.log[1], summary);
+});
+
+test("long auto attacks retain every die in comparison order and match total casualties", () => {
+  const game = setup();
+  const from = 0;
+  const to = territories[from].adjacent[0];
+  game.phase = "attack";
+  game.board[from] = { owner: 0, armies: 300 };
+  game.board[to] = { owner: 1, armies: 200 };
+  play(game, game.players[0].id, { type: "attack", from, to, dice: 3, auto: true }, 0);
+  const rounds = gameView(game, game.players[0].id).turnRolls![1];
+  assert.ok(rounds.length >= 100);
+  let lost = 0;
+  let defeated = 0;
+  for (const { attacker, defender } of rounds) {
+    assert.equal(attacker.length, 3);
+    assert.equal(defender.length, Math.min(2, 200 - defeated));
+    for (const dice of [attacker, defender]) {
+      assert.ok(dice.every((die, i) => die >= 1 && die <= 6 && (!i || die <= dice[i - 1])));
+    }
+    defender.forEach((die, i) => { if (attacker[i] > die) defeated++; else lost++; });
+  }
+  assert.equal(game.lastAttack?.lost, lost);
+  assert.equal(game.lastAttack?.defeated, defeated);
+  assert.equal(game.board[from].armies, 300 - lost);
+  assert.equal(game.board[to].armies, 200 - defeated);
 });
 
 test("auto attack stops at capture, then elimination forces a trade before further action", () => {

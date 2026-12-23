@@ -235,11 +235,11 @@ html:has(.game-shell) { overflow: hidden; }
   font-variant-numeric: tabular-nums;
 }
 .attack-result strong { white-space: nowrap; }
-.attack-result [data-luck="very unlucky"] { color: #ff4757; }
-.attack-result [data-luck="unlucky"] { color: #ff935c; }
-.attack-result [data-luck="fair"] { color: #f6d16a; }
-.attack-result [data-luck="lucky"] { color: #acd978; }
-.attack-result [data-luck="very lucky"] { color: #39e583; }
+.game-shell [data-luck="very unlucky"] { color: #ff4757; }
+.game-shell [data-luck="unlucky"] { color: #ff935c; }
+.game-shell [data-luck="fair"] { color: #f6d16a; }
+.game-shell [data-luck="lucky"] { color: #acd978; }
+.game-shell [data-luck="very lucky"] { color: #39e583; }
 .map-sidebar {
   grid-row: 1 / -1;
   display: flex;
@@ -374,6 +374,23 @@ html:has(.game-shell) { overflow: hidden; }
 .stats-hand { margin-top: .7rem; }
 .stats-hand > span { margin-left: .5rem; }
 .hand { display: flex; flex-wrap: wrap; gap: .2rem .8rem; margin-top: .2rem; }
+.game-shell .show-dice {
+  color: #8ce4dd; background: transparent; border: 0; padding: 0 .3rem;
+  min-height: 1.6rem; font-size: inherit; text-decoration: underline; white-space: nowrap;
+}
+.map-menu-layer:has(> .dice-details) {
+  grid-column: 1 / -1; z-index: 4; justify-content: center; align-items: center;
+}
+.dice-details {
+  width: min(40rem, 100%); grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.dice-scroll { overflow: auto; overscroll-behavior: contain; }
+.dice-scroll table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.dice-scroll th, .dice-scroll td { padding: .45rem .2rem; text-align: center; border-bottom: 1px solid var(--border); }
+.dice-scroll thead th { position: sticky; top: 0; background: var(--raised); font-size: .85rem; }
+.dice-scroll tbody th { color: var(--muted); font-weight: normal; }
+.dice-scroll td:nth-child(-n+3) { white-space: pre; word-spacing: .35rem; font-weight: 700; }
 .map-menu-layer:has(> [aria-label="Game history"]) { grid-column: 1 / -1; padding: 0; }
 .map-menu[aria-label="Game history"] {
   width: 100%;

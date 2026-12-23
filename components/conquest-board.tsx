@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { GameChat, useUnreadChat } from "./game-chat";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { attackSummary } from "@/lib/attack-luck";
 import { sendMove } from "@/lib/recover-move";
 import { makeMove } from "@/app/games/[id]/actions";
 import type { GameView, Move } from "@/lib/conquest";
@@ -57,6 +58,44 @@ function MenuLayer({ mobile, close, children }: { mobile: boolean; close: () => 
   return mobile ? createPortal(overlay, document.body) : overlay;
 }
 
+function AttackLine({ text, show }: { text: string; show?: () => void }) {
+  const match = / · Dice were ((?:very )?(?:unlucky|lucky)|fair)( ☘️)?$/.exec(text);
+  if (!match) return text;
+  return <>
+    {text.slice(0, match.index)} · Dice were{" "}
+    <strong data-luck={match[1]}>{match[1]}{match[2] && <span aria-hidden="true">{match[2]}</span>}</strong>
+    {show && <>{" "}<button type="button" className="show-dice" aria-haspopup="dialog" onClick={show}>Show dice</button></>}
+  </>;
+}
+
+function DiceDetails({ rounds, close }: {
+  rounds: NonNullable<GameView["turnRolls"]>[number]; close: () => void;
+}) {
+  return <MenuLayer mobile={false} close={close}>
+    <section className="map-menu dice-details" role="dialog" aria-modal="true" aria-label="Attack dice"
+      onClick={event => event.stopPropagation()}>
+      <div className="map-action-heading">
+        <h2>Attack dice · {rounds.length} {rounds.length === 1 ? "round" : "rounds"}</h2>
+        <button autoFocus className="secondary" onClick={close}>Close</button>
+      </div>
+      <div className="dice-scroll" tabIndex={0} role="region" aria-label="Dice by round">
+        <table>
+          <thead><tr><th>Round</th><th>Attacker</th><th>Defender</th><th>Attacker lost</th><th>Defender lost</th></tr></thead>
+          <tbody>{rounds.map(({ attacker, defender }, index) => {
+            const pairs = Math.min(attacker.length, defender.length);
+            const defeated = attacker.slice(0, pairs).filter((die, i) => die > defender[i]).length;
+            return <tr key={index}>
+              <th scope="row">{index + 1}</th>
+              <td>{attacker.join(" ")}</td><td>{defender.join(" ")}</td>
+              <td>{pairs - defeated}</td><td>{defeated}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+    </section>
+  </MenuLayer>;
+}
+
 export function ConquestBoard({ id, initial, appleMobile }: { id: string; initial: Snapshot; appleMobile: boolean }) {
   const [snapshot, setSnapshot] = useState(initial);
   const router = useRouter();
@@ -66,6 +105,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
   const [now, setNow] = useState<number | null>(null);
   const [selectedSource, setSource] = useState(-1);
   const [selectedTarget, setTarget] = useState(-1);
+  const [diceIndex, setDiceIndex] = useState<number>();
   const [dice, setDice] = useState(3);
   const [cards, setCards] = useState<number[]>([]);
   const [bonus, setBonus] = useState(-1);
@@ -261,14 +301,20 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
       </div>}
     </div>
   );
+  const rounds = diceIndex === undefined ? undefined : game.turnRolls?.[diceIndex];
+  const showDice = (index?: number) => index !== undefined && game.turnRolls?.[index]?.length
+    ? () => setDiceIndex(index) : undefined;
   const history = (
       <ol reversed tabIndex={0} aria-label="Game history entries">
-        {[...game.log].reverse().map((entry, index) => <li key={game.log.length - index}>{entry}</li>)}
+        {[...game.log].reverse().map((entry, index) => {
+          const logIndex = game.log.length - 1 - index;
+          return <li key={logIndex}><AttackLine text={entry} show={showDice(logIndex)} /></li>;
+        })}
       </ol>
   );
 
   return <section className="game-shell" data-sideways={sideways}>
-    <aside inert={mobileChat} className="map-sidebar" aria-label="Game controls">
+    <aside inert={mobileChat || !!rounds} className="map-sidebar" aria-label="Game controls">
       <div className="map-phase-controls">
         <strong>{game.phase === "waiting" ? "Waiting" : deploying ? "Deploy" : stages[game.phase]}</strong>
         {game.phase !== "finished" && <span className="turn-clock" aria-label="Time remaining">
@@ -283,7 +329,7 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         onClick={() => setMenu(menu ? null : "Menu")}>{menu ? "Close" : "Menu"}{marker}</button>
     </aside>
     {menu && <MenuLayer mobile={mobileChat} close={() => setMenu(null)}>
-      <section className="map-menu" aria-label={menu} onClick={(event) => event.stopPropagation()}>
+      <section className="map-menu" inert={!!rounds} aria-label={menu} onClick={(event) => event.stopPropagation()}>
         {menu === "Menu" ? <>
           <button autoFocus className="secondary" onClick={() => setMenu("Player stats")}>Player stats</button>
           <button className="secondary" disabled={!participant} title={participant ? undefined : "Players only"}
@@ -299,15 +345,11 @@ export function ConquestBoard({ id, initial, appleMobile }: { id: string; initia
         </>}
       </section>
     </MenuLayer>}
-    <div className="attack-result" role="status" aria-atomic="true">
-      {game.lastAttack && <>
-        Attacker lost {game.lastAttack.lost} · Defender lost {game.lastAttack.defeated} · Dice were{" "}
-        <strong data-luck={game.lastAttack.luck}>
-          {game.lastAttack.luck}{game.lastAttack.luck === "very lucky" && <span aria-hidden="true"> ☘️</span>}
-        </strong>
-      </>}
+    {rounds && <DiceDetails rounds={rounds} close={() => setDiceIndex(undefined)} />}
+    <div className="attack-result" role="status" aria-atomic="true" inert={!!menu || !!rounds}>
+      {game.lastAttack && <AttackLine text={attackSummary(game.lastAttack)} show={showDice(game.lastAttack.logIndex)} />}
     </div>
-    <div className="map-frame" inert={!!menu}>
+    <div className="map-frame" inert={!!menu || !!rounds}>
       <WorldMap holdings={game.board} source={occupation?.from ?? source} target={occupation?.to ?? target}
         route={fortifying && target >= 0 ? friendlyRoute(game, source, target) : undefined}
         destinations={(moving && !occupation) || (deploying && !tradePopup)

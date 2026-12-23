@@ -1,3 +1,7 @@
+export function attackSummary({ lost, defeated, luck }: { lost: number; defeated: number; luck: string }) {
+  return `Attacker lost ${lost} · Defender lost ${defeated} · Dice were ${luck}${luck === "very lucky" ? " ☘️" : ""}`;
+}
+
 // Exact outcome counts for 0, 1 or 2 defender losses, including ties won by
 // the defender. Each row is one attack dice count, each column one defense count.
 function odds(zero: number, one: number, two = 0) {
