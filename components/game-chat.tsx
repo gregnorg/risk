@@ -151,7 +151,7 @@ export function GameChat({ id, setUnread, mobile }: {
         input.current?.blur();
         setTyping(!custom);
         setNative(custom);
-      }}>{custom ? "iOS keyboard" : "Game keyboard"}</button>}
+      }}>{custom ? "Device keyboard" : "Game keyboard"}</button>}
       <button disabled={sending || !draft.trim()}>Send</button>
     </form>
     {(error || offline) && <span className="error" role="alert">{error || "Chat unavailable. Retrying…"}</span>}

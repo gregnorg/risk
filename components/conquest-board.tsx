@@ -97,12 +97,12 @@ function DiceDetails({ rounds, close }: {
   </MenuLayer>;
 }
 
-export function ConquestBoard({ id, initial, appleMobile }: { id: string; initial: Snapshot; appleMobile: boolean }) {
+export function ConquestBoard({ id, initial, mobileLayout }: { id: string; initial: Snapshot; mobileLayout: boolean }) {
   const [snapshot, setSnapshot] = useState(initial);
   const router = useRouter();
   const [menu, setMenu] = useState<"Menu" | "Chat" | "Player stats" | "Game history" | null>(null);
   const hydrated = useHydrated();
-  const sideways = appleMobile || (hydrated && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const sideways = mobileLayout || (hydrated && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const [now, setNow] = useState<number | null>(null);
   const [selectedSource, setSource] = useState(-1);
   const [selectedTarget, setTarget] = useState(-1);

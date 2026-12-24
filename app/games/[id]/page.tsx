@@ -10,6 +10,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
   const session = await auth.api.getSession({ headers: requestHeaders });
   const snapshot = await readGame(id, session?.user.id);
   if (!snapshot) notFound();
-  const appleMobile = /iPhone|iPad|iPod/.test(requestHeaders.get("user-agent") ?? "");
-  return <ConquestBoard key={id} id={id} initial={snapshot} appleMobile={appleMobile} />;
+  const mobileLayout = /Android|iPhone|iPad|iPod/i.test(requestHeaders.get("user-agent") ?? "") ||
+    requestHeaders.get("sec-ch-ua-platform") === '"Android"';
+  return <ConquestBoard key={id} id={id} initial={snapshot} mobileLayout={mobileLayout} />;
 }
